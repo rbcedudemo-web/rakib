@@ -1,5 +1,12 @@
 # Project Progress
 
+## 29 Nov 2026 — One Word file with MCQ and creative (সৃজনশীল) questions
+- Bulk import reads written/creative questions from the same file after a heading ("সৃজনশীল প্রশ্ন",
+  "লিখিত প্রশ্ন", "Written questions"); "বহুনির্বাচনি প্রশ্ন"/"MCQ" switches back. Everything up to
+  "উত্তর:" is the question (stimulus + ক খ গ ঘ parts), then the model answer and an optional
+  "নম্বর দেওয়ার নিয়ম:". Preview shows both kinds; both are saved together. New template
+  `প্রশ্ন-লেখার-নমুনা-MCQ-ও-সৃজনশীল.docx`. Question text limit raised to 3000 characters.
+
 ## 25 Nov 2026 — D3 + D4 Lesson page, AI question bank, exams with instant results
 Done
 - Student lesson page: ordered lesson list (✓ / 🔒), YouTube or MP4 player with watch tracking,

@@ -222,22 +222,30 @@ export async function deleteQuestion(lessonId: string, id: string): Promise<{ ok
 
 
 export interface ImportItem {
+  type?: "mcq" | "written";
   prompt: string;
   options: string[];
   correctIndex: number;
   explanation: string;
+  modelAnswer?: string;
+  rubric?: string;
 }
 
 const MAX_IMPORT = 200;
 
-/** Saves many checked MCQs at once (from pasted text, a Word file or a PDF). */
+/** Saves many checked questions at once (MCQ and written, from pasted text, a Word file or a PDF). */
 export async function importQuestions(lessonId: string, items: ImportItem[], language: QuestionLanguage): Promise<{ ok: boolean; count?: number; reason?: "notAllowed" | "saveFailed" | "invalid" }> {
   const ctx = await staff();
   if (!ctx || !isUuid(lessonId) || !Array.isArray(items)) return { ok: false, reason: "notAllowed" };
-  const clean = items.slice(0, MAX_IMPORT).map((i) => cleanQuestion({
-    type: "mcq", prompt: i.prompt, options: i.options, correct_index: i.correctIndex,
-    explanation: i.explanation, model_answer: "", rubric: "", difficulty: "medium",
-  })).filter((q): q is CleanQuestion => q !== null);
+  const clean = items.slice(0, MAX_IMPORT).map((i) => i.type === "written"
+    ? cleanQuestion({
+        type: "written", prompt: i.prompt, explanation: i.explanation,
+        model_answer: i.modelAnswer ?? "", rubric: i.rubric ?? "", difficulty: "medium",
+      })
+    : cleanQuestion({
+        type: "mcq", prompt: i.prompt, options: i.options, correct_index: i.correctIndex,
+        explanation: i.explanation, model_answer: "", rubric: "", difficulty: "medium",
+      })).filter((q): q is CleanQuestion => q !== null);
   if (clean.length === 0) return { ok: false, reason: "invalid" };
   const { supabase, session } = ctx;
   const { data: es } = await supabase.from("exam_settings").select("mcq_marks, written_marks").eq("lesson_id", lessonId).maybeSingle();
