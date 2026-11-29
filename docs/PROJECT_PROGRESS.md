@@ -1,5 +1,11 @@
 # Project Progress
 
+## 29 Nov 2026 — One Word file with MCQ and creative (সৃজনশীল) questions
+- Bulk import reads written/creative questions from the same file after a heading ("সৃজনশীল প্রশ্ন",
+  "লিখিত প্রশ্ন", "Written questions"); "বহুনির্বাচনি প্রশ্ন"/"MCQ" switches back. Everything up to
+  "উত্তর:" is the question (stimulus + ক খ গ ঘ parts), then the model answer and an optional
+  "নম্বর দেওয়ার নিয়ম:". Preview shows both kinds; both are saved together. New template
+  `প্রশ্ন-লেখার-নমুনা-MCQ-ও-সৃজনশীল.docx`. Question text limit raised to 3000 characters.
 ## 25 Nov 2026 — D5 (free part) Teacher review of written answers, and reports
 Done
 - Review scripts (Admin → Review scripts, Teacher → Review scripts): written answers with photos,

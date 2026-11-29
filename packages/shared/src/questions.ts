@@ -19,7 +19,7 @@ export interface CleanQuestion {
 }
 
 export const MCQ_OPTION_COUNT = 4;
-export const MAX_PROMPT_CHARS = 1500;
+export const MAX_PROMPT_CHARS = 3000; // creative questions carry a stimulus and four parts
 export const MAX_OPTION_CHARS = 300;
 export const MAX_TEXT_CHARS = 4000;
 export const BANK_TOTAL = 36; // Guideline: 30 to 40 questions per lesson

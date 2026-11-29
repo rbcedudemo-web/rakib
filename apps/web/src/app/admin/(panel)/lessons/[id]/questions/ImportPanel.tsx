@@ -17,7 +17,18 @@ const SAMPLE_BN = `১. 'পদ্ম' শব্দের উচ্চারণ 
 উত্তর: খ
 ব্যাখ্যা: শব্দের মাঝে ম-ফলা আগের বর্ণকে দ্বিত্ব করে।
 
-২. ...`;
+২. ...
+
+সৃজনশীল প্রশ্ন
+১. উদ্দীপক: রাফি 'স্মরণ' ও 'পদ্ম' শব্দ দুটি জোরে পড়ছিল।
+ক. ম-ফলা কাকে বলে?
+খ. 'স্মরণ' শব্দে ম-ফলা উচ্চারিত হয় না কেন?
+গ. 'পদ্ম' শব্দের উচ্চারণ ব্যাখ্যা করো।
+ঘ. শব্দ দুটির উচ্চারণের পার্থক্য বিশ্লেষণ করো।
+উত্তর:
+ক. ব্যঞ্জনবর্ণের সাথে যুক্ত ম-কে ম-ফলা বলে।
+খ. ...
+নম্বর দেওয়ার নিয়ম: ক-১, খ-২, গ-৩, ঘ-৪`;
 
 const SAMPLE_EN = `1. Which word is a noun?
 A) quickly
@@ -27,7 +38,16 @@ D) beautiful
 Answer: B
 Explanation: "Happiness" names a feeling, so it is a noun.
 
-2. ...`;
+2. ...
+
+Written questions
+1. Read the passage and answer:
+a. Who is the writer?
+b. Why did he leave home?
+Model answer:
+a. ...
+b. ...
+Marking guide: a-1, b-2`;
 
 const input = "w-full rounded-[10px] border border-neutral-300 bg-white px-3 py-2 text-sm focus:border-primary-600 focus:outline-none";
 const MAX_PDF = 10 * 1024 * 1024; // lesson-private bucket limit
@@ -55,6 +75,8 @@ export function ImportPanel({ lessonId, lang }: { lessonId: string; lang: Questi
 
   const good = (blocks ?? []).filter((b) => b.question);
   const bad = (blocks ?? []).length - good.length;
+  const goodMcq = good.filter((b) => b.type === "mcq").length;
+  const goodWritten = good.length - goodMcq;
 
   const readWord = async (file: File | undefined) => {
     if (!file) return;
@@ -94,10 +116,13 @@ export function ImportPanel({ lessonId, lang }: { lessonId: string; lang: Questi
   const save = () =>
     start(async () => {
       const items = good.map((b) => ({
+        type: b.question!.type,
         prompt: b.question!.prompt,
-        options: b.question!.options!,
-        correctIndex: b.question!.correctIndex!,
+        options: b.question!.options ?? [],
+        correctIndex: b.question!.correctIndex ?? 0,
         explanation: b.question!.explanation ?? "",
+        modelAnswer: b.question!.modelAnswer ?? "",
+        rubric: b.question!.rubric ?? "",
       }));
       const r = await importQuestions(lessonId, items, lang);
       if (r.ok) {
@@ -137,6 +162,7 @@ export function ImportPanel({ lessonId, lang }: { lessonId: string; lang: Questi
             <summary className="cursor-pointer font-semibold text-primary-700">{t("admin.import.sample")}</summary>
             <pre className="mt-2 whitespace-pre-wrap font-[inherit] text-neutral-800">{SAMPLE}</pre>
             <p className="mt-2 text-xs text-neutral-600">{t(lang === "en" ? "admin.import.rulesEn" : "admin.import.rules")}</p>
+            <p className="mt-1 text-xs text-neutral-600">{t("admin.import.rulesWritten")}</p>
           </details>
           <label className="inline-flex min-h-11 cursor-pointer items-center rounded-[10px] border border-primary-600 px-4 text-sm font-semibold text-primary-700 hover:bg-primary-50">
             📄 {t("admin.import.word")}
@@ -170,15 +196,24 @@ export function ImportPanel({ lessonId, lang }: { lessonId: string; lang: Questi
       {blocks && (
         <div className="space-y-3">
           <p className="text-sm font-semibold text-neutral-800">
-            {t("admin.import.summary", { good: num(good.length), bad: num(bad) })}
+            {t("admin.import.summary2", { mcq: num(goodMcq), written: num(goodWritten), bad: num(bad) })}
           </p>
           {bad > 0 && <p className="text-xs text-neutral-600">{t("admin.import.badNote")}</p>}
           <ol className="max-h-[60vh] space-y-2 overflow-y-auto pr-1">
             {blocks.map((b) => (
               <li key={b.index} className={cn("rounded-[10px] border p-3 text-sm", b.error ? "border-accent-600 bg-accent-50" : "border-neutral-200")}>
-                <p className="font-semibold text-neutral-900">
+                <p className="whitespace-pre-line font-semibold text-neutral-900">
+                  <span className={cn("mr-1.5 rounded-full px-2 py-0.5 text-xs", b.type === "mcq" ? "bg-neutral-100 text-neutral-700" : "bg-highlight-100 text-[#7a5300]")}>
+                    {t(b.type === "mcq" ? "admin.qbank.type.mcq" : "admin.qbank.type.written")}
+                  </span>
                   {num(b.index)}. {b.prompt || "—"}
                 </p>
+                {b.type === "written" && b.modelAnswer && (
+                  <p className="mt-1 whitespace-pre-line rounded-lg bg-primary-50 px-2 py-1 text-xs text-neutral-800">
+                    <span className="font-semibold">{t("admin.qbank.field.modelAnswer")}:</span> {b.modelAnswer}
+                    {b.rubric && <><br /><span className="font-semibold">{t("admin.qbank.field.rubric")}:</span> {b.rubric}</>}
+                  </p>
+                )}
                 {b.options.length > 0 && (
                   <ul className="mt-1 grid gap-0.5 sm:grid-cols-2">
                     {b.options.map((o, i) => (
