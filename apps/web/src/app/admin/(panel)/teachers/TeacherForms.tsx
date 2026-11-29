@@ -55,14 +55,21 @@ export function AddTeacher({ subjects }: { subjects: SubjectOption[] }) {
   const [phone, setPhone] = useState("");
   const [ids, setIds] = useState<string[]>([]);
   const [error, setError] = useState<MessageKey | null>(null);
+  const [added, setAdded] = useState(false);
   const [pending, start] = useTransition();
-  if (!open) return <Button type="button" onClick={() => setOpen(true)}>{t("admin.teachers.add")}</Button>;
+  if (!open)
+    return (
+      <div className="space-y-2">
+        {added && <p role="status" className="rounded-[10px] bg-primary-50 px-3 py-2 text-sm font-semibold text-primary-800">{t("admin.teachers.added")}</p>}
+        <Button type="button" onClick={() => { setAdded(false); setOpen(true); }}>{t("admin.teachers.add")}</Button>
+      </div>
+    );
   const submit = () =>
     start(async () => {
       setError(null);
       const r = await addTeacher({ name, phone, subjectIds: ids });
       if (!r.ok) return setError(r.error);
-      setOpen(false); setName(""); setPhone(""); setIds([]);
+      setOpen(false); setName(""); setPhone(""); setIds([]); setAdded(true);
       router.refresh();
     });
   return (

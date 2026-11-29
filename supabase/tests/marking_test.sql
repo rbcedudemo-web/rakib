@@ -138,6 +138,24 @@ select public.enroll_student('নাদিয়া', 9::smallint, 'bangla', 'sc
 select pg_temp.check((select jsonb_array_length(public.my_report()) = 0), 'another student''s report is empty');
 select pg_temp.check((select count(*) = 0 from public.mark_changes), 'another student cannot read mark changes');
 
+-- admin turns a number that only signed in once (no enrolment) into a teacher (website server key)
+select pg_temp.act_as_admin_db();
+insert into auth.users (id, email, phone, raw_app_meta_data, raw_user_meta_data) values
+  ('00000000-0000-0000-0000-0000000000c1', null, '8801900000001', '{}', '{}');
+set local role service_role;
+update public.profiles set role = 'teacher', full_name = 'নতুন শিক্ষক', is_active = true where id = '00000000-0000-0000-0000-0000000000c1';
+insert into public.teacher_subjects (teacher_id, subject_id)
+select '00000000-0000-0000-0000-0000000000c1', id from public.subjects where class_id = 9 and version = 'bangla' and code = 'bangla-1'
+on conflict do nothing;
+reset role;
+select pg_temp.check((select role = 'teacher' from public.profiles where id = '00000000-0000-0000-0000-0000000000c1'),
+                     'website server can turn an unused student login into a teacher');
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000c1');
+select pg_temp.check((select public.marking_pending_count() = 0 and jsonb_array_length(public.marking_queue('marked')) = 1),
+                     'the new teacher sees the scripts of their subject');
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000b1');
+select pg_temp.refused($$update public.profiles set role = 'teacher' where id = auth.uid()$$, 'a student cannot make self a teacher');
+
 reset role;
 rollback;
 \echo ALL MARKING TESTS PASSED
