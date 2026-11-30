@@ -2,8 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import {
-  bankTargets, cleanQuestion, EXAM_DEFAULTS, importBlockFromParts, isUuid, LESSON_FILES, questionLanguage,
-  type CleanQuestion, type ImportBlock, type QuestionLanguage, type QuestionType, type Difficulty,
+  bankTargets, cleanMarkingParams, cleanQuestion, EXAM_DEFAULTS, importBlockFromParts, isUuid, LESSON_FILES,
+  markingParamsToDb, questionLanguage,
+  type CleanQuestion, type MarkingParams, type MessageKey, type ImportBlock, type QuestionLanguage, type QuestionType, type Difficulty,
 } from "@rupshi/shared";
 import { createClient, getSession } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -290,4 +291,36 @@ export async function readQuestionPdf(lessonId: string): Promise<ReadPdfResult> 
 
 function importPdfPath(lessonId: string) {
   return `${lessonId}/import.pdf`;
+}
+
+export type MarkingParamsResult = { ok: true } | { ok: false; error: MessageKey };
+
+/** Saves (or clears, with null) the "নম্বর দেওয়ার নিয়ম" form of one written question. */
+export async function saveMarkingParams(
+  lessonId: string, questionId: string, input: Partial<MarkingParams> | null,
+): Promise<MarkingParamsResult> {
+  const ctx = await staff();
+  if (!ctx || !isUuid(lessonId) || !isUuid(questionId)) return { ok: false, error: "rubric.error.notAllowed" };
+  const { supabase } = ctx;
+  let value: ReturnType<typeof markingParamsToDb> | null = null;
+  if (input) {
+    const { data: es } = await supabase.from("exam_settings").select("written_marks").eq("lesson_id", lessonId).maybeSingle();
+    const max = Number(es?.written_marks ?? EXAM_DEFAULTS.writtenMarks);
+    const r = cleanMarkingParams(input, max);
+    if (!r.ok) return { ok: false, error: `rubric.error.${r.error}` as MessageKey };
+    value = markingParamsToDb(r.params);
+  }
+  const { data, error } = await supabase
+    .from("questions")
+    .update({ marking_params: value })
+    .eq("id", questionId)
+    .eq("lesson_id", lessonId)
+    .eq("type", "written")
+    .select("id");
+  if (error || !data?.length) {
+    if (error) console.error("saveMarkingParams failed", error);
+    return { ok: false, error: "rubric.error.saveFailed" };
+  }
+  revalidatePath(`/admin/lessons/${lessonId}/questions`);
+  return { ok: true };
 }

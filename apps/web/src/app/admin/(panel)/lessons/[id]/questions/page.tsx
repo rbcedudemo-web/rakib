@@ -19,7 +19,7 @@ interface LessonHead {
   transcript_path: string | null;
   note_pdf_path: string | null;
   subject: { name_bn: string; name_en: string; class_id: number; version: string; code: string } | null;
-  exam: { mcq_count: number; written_count: number } | null;
+  exam: { mcq_count: number; written_count: number; written_marks: number } | null;
 }
 
 export default async function QuestionBankPage({
@@ -35,12 +35,12 @@ export default async function QuestionBankPage({
   const [{ data: lesson }, { data: qData }] = await Promise.all([
     supabase
       .from("lessons")
-      .select("id, title, status, transcript_path, note_pdf_path, subject:subjects(name_bn, name_en, class_id, version, code), exam:exam_settings(mcq_count, written_count)")
+      .select("id, title, status, transcript_path, note_pdf_path, subject:subjects(name_bn, name_en, class_id, version, code), exam:exam_settings(mcq_count, written_count, written_marks)")
       .eq("id", id)
       .maybeSingle<LessonHead>(),
     supabase
       .from("questions")
-      .select("id, type, prompt, options, correct_index, explanation, model_answer, rubric, difficulty, source, is_active, language")
+      .select("id, type, prompt, options, correct_index, explanation, model_answer, rubric, difficulty, source, is_active, language, marking_params")
       .eq("lesson_id", id)
       .order("is_active", { ascending: false })
       .order("type")
@@ -101,7 +101,7 @@ export default async function QuestionBankPage({
         <ol className="space-y-3">
           {questions.map((q, i) => (
             <li key={q.id}>
-              <QuestionCard lessonId={id} q={q} n={num(i + 1)} />
+              <QuestionCard lessonId={id} q={q} n={num(i + 1)} writtenMarks={Number(lesson.exam?.written_marks ?? EXAM_DEFAULTS.writtenMarks)} />
             </li>
           ))}
         </ol>

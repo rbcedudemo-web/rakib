@@ -6,6 +6,8 @@ import { useT } from "@/lib/i18n-client";
 import { cn } from "@/lib/cn";
 import { Badge, Button, Card } from "@/components/ui";
 import { deleteQuestion, saveQuestion, setQuestionActive, type QuestionInput } from "./actions";
+import { MarkingParamsForm } from "./MarkingParamsForm";
+import { markingParamsFromDb, toBanglaDigits } from "@rupshi/shared";
 
 export interface QuestionRow {
   id: string;
@@ -20,6 +22,7 @@ export interface QuestionRow {
   source: "ai" | "teacher";
   is_active: boolean;
   language: QuestionLanguage;
+  marking_params: unknown;
 }
 
 const small = "inline-flex min-h-9 items-center justify-center rounded-lg border px-2.5 text-xs font-semibold transition-colors disabled:opacity-40";
@@ -133,9 +136,12 @@ function QuestionForm({ lessonId, q, lang, onDone }: { lessonId: string; q?: Que
   );
 }
 
-export function QuestionCard({ lessonId, q, n }: { lessonId: string; q: QuestionRow; n: string }) {
-  const { t } = useT();
+export function QuestionCard({ lessonId, q, n, writtenMarks }: { lessonId: string; q: QuestionRow; n: string; writtenMarks: number }) {
+  const { t, locale } = useT();
   const [editing, setEditing] = useState(false);
+  const [rubricOpen, setRubricOpen] = useState(false);
+  const params = q.type === "written" ? markingParamsFromDb(q.marking_params) : null;
+  const num = (v: number) => (locale === "bn" ? toBanglaDigits(String(v)) : String(v));
   const [confirming, setConfirming] = useState(false);
   const [pending, start] = useTransition();
   if (editing) return <QuestionForm lessonId={lessonId} q={q} lang={q.language} onDone={() => setEditing(false)} />;
@@ -168,7 +174,23 @@ export function QuestionCard({ lessonId, q, n }: { lessonId: string; q: Question
         </p>
       )}
       {q.explanation && <p className="text-sm text-neutral-600"><span className="font-semibold">{t("exam.result.explanation")}:</span> {q.explanation}</p>}
+      {q.type === "written" && !rubricOpen && (
+        <p className={cn("rounded-lg px-2.5 py-1.5 text-sm", params ? "bg-primary-50 text-neutral-800" : "bg-highlight-100 text-[#7a5300]")}>
+          <span className="font-semibold">{t("rubric.title")}:</span>{" "}
+          {params
+            ? params.points.map((p) => `${p.text} ${num(p.marks)}`).join(" · ") + (params.languageMarks > 0 ? ` · ${t("rubric.language")} ${num(params.languageMarks)}` : "")
+            : t("rubric.notSet")}
+        </p>
+      )}
+      {q.type === "written" && rubricOpen && (
+        <MarkingParamsForm lessonId={lessonId} questionId={q.id} maxMarks={writtenMarks} saved={q.marking_params} onDone={() => setRubricOpen(false)} />
+      )}
       <div className="flex flex-wrap gap-1.5 pt-1" aria-busy={pending}>
+        {q.type === "written" && !rubricOpen && (
+          <button type="button" className={cn(small, "border-primary-600 bg-primary-600 text-white hover:bg-primary-700")} onClick={() => setRubricOpen(true)}>
+            {t(params ? "rubric.edit" : "rubric.set")}
+          </button>
+        )}
         <button type="button" className={cn(small, "border-primary-600 text-primary-700 hover:bg-primary-50")} onClick={() => setEditing(true)}>
           {t("admin.action.edit")}
         </button>

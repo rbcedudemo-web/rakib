@@ -129,6 +129,8 @@ export function questionLanguage(version: string, subjectCode: string): "bn" | "
 export const AI_PRICES: Record<string, { input: number; output: number }> = {
   "claude-opus-5-5": { input: 4, output: 20 },
   "claude-sonnet-5-5": { input: 2, output: 10 },
+  // Up to 100K input tokens per request; the tutor stays far below that.
+  "claude-haiku-5-5": { input: 0.1, output: 0.5 },
 };
 
 export function aiCostUsd(model: string, inputTokens: number, outputTokens: number): number {

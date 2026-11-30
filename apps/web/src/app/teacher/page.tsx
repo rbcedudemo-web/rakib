@@ -41,6 +41,10 @@ export default async function TeacherHome() {
           <span className="text-lg font-semibold text-neutral-900">{t("teacher.results")}</span>
           <p className="mt-1 text-sm text-neutral-600">{t("teacher.resultsNote")}</p>
         </Link>
+        <Link href="/teacher/tutor" className={card}>
+          <span className="text-lg font-semibold text-neutral-900">{t("teacher.tutor")}</span>
+          <p className="mt-1 text-sm text-neutral-600">{t("teacher.tutorNote")}</p>
+        </Link>
       </section>
       <h2 className="mb-3 mt-8 text-xl font-bold text-neutral-900">{t("teacher.subjects")}</h2>
       {subjects.length === 0 ? (

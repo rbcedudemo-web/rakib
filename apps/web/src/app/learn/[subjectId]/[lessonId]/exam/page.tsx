@@ -9,6 +9,8 @@ import { ExamRunner } from "./ExamRunner";
 import { StartExam } from "./StartExam";
 
 export const metadata = { title: "Exam" };
+// After submit, AI marks the written answers in the background (see submitExam).
+export const maxDuration = 60;
 
 export default async function ExamPage({ params }: { params: Promise<{ subjectId: string; lessonId: string }> }) {
   const { subjectId, lessonId } = await params;

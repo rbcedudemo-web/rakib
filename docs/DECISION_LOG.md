@@ -24,3 +24,9 @@
 | 25 Nov 2026 | Android app is a native Expo shell around the student portal (same accounts and features); APK built by GitHub Actions. Built early, parked until after D5/D6 at Rakib's request | Rakib / Claude |
 | 25 Nov 2026 | Order after exams (Rakib): teacher review + reports, then AI Tutor + AI marking, Android last | Rakib |
 | 25 Nov 2026 | Teacher marks: 0 to the question's marks in steps of 0.5; teacher comment shown instead of an AI comment; changes logged in `mark_changes` | Claude |
+| 30 Nov 2026 | AI does not make questions for now; AI only marks written answers (by an admin-set marking form) and runs the AI Tutor | Rakib |
+| 30 Nov 2026 | AI Tutor answers only about the lesson it is opened from; off-topic questions get a polite refusal | Rakib |
+| 30 Nov 2026 | Tutor uses Claude Haiku 5.5 (about $0.10 / $0.50 per million tokens, lesson material cached); AI marking uses Claude Sonnet 5.5 with vision. Rough cost: under 1 poisha-equivalent per tutor answer, about $0.02–0.04 per marked script | Claude |
+| 30 Nov 2026 | Cost saving through the school's own answer bank: bank first, AI only when nothing matches; teachers approve AI answers into the bank. No self-hosted model for the demo | Rakib / Claude |
+| 30 Nov 2026 | AI marks are saved as "AI" and can always be changed by a teacher; AI never overwrites a teacher's marks; unreadable photos go to the teacher | Claude |
+| 30 Nov 2026 | The site needs an Anthropic Console (API) account with prepaid credits; a claude.ai Pro plan cannot be used by the website | Claude |
