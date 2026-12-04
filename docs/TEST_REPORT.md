@@ -1,5 +1,16 @@
 # Test Report
 
+## 30 Nov 2026 — D6 AI Tutor + AI marking
+| Check | Result |
+| --- | --- |
+| AI database tests (`supabase/tests/ai_test.sql`) | 24 / 24 passed: marking form must be an object; tutor refuses locked lessons, too short/long questions and the 3rd question over a limit of 2; one conversation per day; students cannot write tutor answers, read the bank or save AI marks; teachers of other subjects cannot see or add to a bank; teachers cannot fake AI entries; approving updates counts; AI cannot mark a running exam or above full marks; unreadable photo stays with the teacher; AI marks update the score and show to the student; AI never changes a teacher's marks |
+| Earlier database tests | 50 RLS + 38 exam + 25 marking, all passed |
+| Migration run twice, and D5 then D6 again | No errors (safe to re-run) |
+| Unit tests | 81 shared (11 new: bank matching incl. "বিশেষ্য" vs "বিশেষণ", tutor JSON, marking form checks, AI marks kept per part) + 14 web, all passed |
+| Typecheck, production build | Passed |
+| Marking form and tutor panel | Checked with Playwright on mock data |
+| Real AI calls | Not run here (no API key in this environment); Rakib tests after adding the key |
+
 ## 25 Nov 2026 — D5 teacher review + reports
 | Check | Result |
 | --- | --- |

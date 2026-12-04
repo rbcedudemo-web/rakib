@@ -56,5 +56,16 @@ Storage paths: `lesson-media/<lesson id>/note.pdf`, `lesson-media/<lesson id>/vi
 (`apps/web/src/app/admin/(panel)/teachers/actions.ts`): `addTeacher` (creates the login with the
 service key, role teacher), `setTeacherSubjects`, `setTeacherActive`.
 
+## AI Tutor and AI marking (D6)
+RPC: `tutor_start(lesson, question)` (checks lesson open, 2–500 letters, daily limit; saves the
+question; hints `tutor.error.*`), `tutor_today(lesson)` (today's chat), `tutor_bank_counts()` (staff),
+`save_ai_mark(answer, marks|null, feedback, details)` (service role only; never over a teacher's mark).
+Table `lesson_qa` (staff of the subject read/write through RLS). Columns `questions.marking_params`,
+`attempt_answers.ai_details`, `ai_marked_at`.
+Server actions: `askTutor` (`apps/web/src/lib/tutor/actions.ts`: bank first, then Claude Haiku 5.5),
+bank editing in `apps/web/src/lib/tutor/bankActions.ts`, `saveMarkingParams` (question bank actions),
+`aiMarkNow` (`apps/web/src/lib/marking/actions.ts`). `submitExam` runs AI marking after the response
+with `after()`. AI cost goes to `ai_usage_log` (tasks `tutor`, `marking`).
+
 ## Planned
-AI marking of written answers and `tutor-chat` (D6).
+Android app (PR #7) last.

@@ -1,4 +1,6 @@
-/** Rows returned by the marking and report functions (migration 20261125000200). */
+import type { AiMark } from "@rupshi/shared";
+
+/** Rows returned by the marking and report functions (migrations 20261125000200, 20261130000100). */
 
 export interface MarkingItem {
   answer_id: string;
@@ -20,6 +22,9 @@ export interface MarkingItem {
   marks_awarded: number | null;
   marking_status: "pending_teacher" | "ai" | "teacher";
   feedback: string | null;
+  marking_params: unknown;
+  ai_details: (AiMark & { model?: string }) | null;
+  ai_marked_at: string | null;
   marked_at: string | null;
   marked_by_name: string | null;
 }

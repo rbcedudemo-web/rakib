@@ -6,10 +6,11 @@ import {
 import { getSession, homePathFor } from "@/lib/supabase/server";
 import { createClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n-server";
-import { Badge, ButtonLink, Card } from "@/components/ui";
+import { ButtonLink, Card } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { scoreText, type ExamStatus } from "@/lib/exam";
 import { LessonPlayer } from "./LessonPlayer";
+import { TutorPanel, type TutorMessage } from "@/components/ai/TutorPanel";
 
 interface ListRow {
   id: string;
@@ -35,6 +36,9 @@ interface LessonRow {
   subject: { name_bn: string; name_en: string } | null;
   exam: { mcq_count: number; written_count: number; duration_minutes: number } | null;
 }
+
+// The AI Tutor answer can take several seconds.
+export const maxDuration = 60;
 
 export async function generateMetadata() {
   return { title: "Lesson" };
@@ -141,9 +145,11 @@ export default async function LessonPage({ params }: { params: Promise<{ subject
   ]);
   const youTubeId = lesson.video_url ? parseYouTubeId(lesson.video_url) : null;
   const exam = lesson.exam;
-  const examStatus = isStudent
-    ? ((await supabase.rpc("exam_status", { p_lesson_id: lessonId })).data as ExamStatus | null)
-    : null;
+  const [examStatus, tutor] = await Promise.all([
+    isStudent ? supabase.rpc("exam_status", { p_lesson_id: lessonId }).then(({ data }) => data as ExamStatus | null) : null,
+    supabase.rpc("tutor_today", { p_lesson_id: lessonId }).then(({ data }) =>
+      data as { used: number; limit: number | null; messages: TutorMessage[] } | null),
+  ]);
 
   return (
     <main className="page py-6">
@@ -224,11 +230,14 @@ export default async function LessonPage({ params }: { params: Promise<{ subject
             </ButtonLink>
           </Card>
           <Card>
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-lg font-bold text-neutral-900">🤖 {t("learn.tutor")}</h2>
-              <Badge tone="amber">{t("common.comingSoon")}</Badge>
-            </div>
-            <p className="mt-1 text-sm text-neutral-600">{t("learn.tutorSoon")}</p>
+            <h2 id="tutor" className="mb-1 text-lg font-bold text-neutral-900">🤖 {t("learn.tutor")}</h2>
+            <TutorPanel
+              lessonId={lesson.id}
+              lessonTitle={lesson.title}
+              initial={tutor?.messages ?? []}
+              used={tutor?.used ?? 0}
+              limit={tutor ? tutor.limit : null}
+            />
           </Card>
         </aside>
       </div>

@@ -11,6 +11,7 @@ const LIVE: { key: MessageKey; href: string }[] = [
   { key: "admin.nav.lessons", href: "/admin/lessons" },
   { key: "admin.nav.marking", href: "/admin/marking" },
   { key: "admin.nav.results", href: "/admin/results" },
+  { key: "admin.nav.tutor", href: "/admin/tutor" },
   { key: "admin.nav.teachers", href: "/admin/teachers" },
   { key: "admin.nav.subjects", href: "/admin/subjects" },
 ];

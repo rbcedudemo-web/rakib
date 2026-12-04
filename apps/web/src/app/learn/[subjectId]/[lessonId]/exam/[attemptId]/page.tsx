@@ -6,6 +6,8 @@ import { getT } from "@/lib/i18n-server";
 import { Badge, ButtonLink, Card } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { scoreText, type ExamAttemptView, type ExamStatus } from "@/lib/exam";
+import { hasAiKey } from "@/lib/ai/common";
+import { AutoRefresh } from "@/components/ai/AutoRefresh";
 
 export const metadata = { title: "Exam result" };
 
@@ -48,6 +50,9 @@ export default async function ExamResultPage({ params }: { params: Promise<{ sub
   const skipped = mcqs.filter((q) => q.selected === null).length;
   const wrong = mcqs.length - right - skipped;
   const pending = view.questions.some((q) => q.marking_status === "pending_teacher");
+  // AI marks written answers just after submit; show that and refresh for up to 2 minutes.
+  const aiChecking = pending && hasAiKey() && !!view.submitted_at
+    && Date.parse(view.now) - Date.parse(view.submitted_at) < 120_000;
   const score = Number(view.score ?? 0);
   const max = Number(view.max_score);
   const percent = max > 0 ? Math.round((score / max) * 100) : 0;
@@ -76,7 +81,12 @@ export default async function ExamResultPage({ params }: { params: Promise<{ sub
             {t("exam.result.mcqSummary", { right: num(right), wrong: num(wrong), skipped: num(skipped) })}
           </p>
         )}
-        {pending && <p className="rounded-[10px] bg-highlight-100 px-3 py-1.5 text-sm text-[#7a5300]">{t("exam.result.pending")}</p>}
+        {pending && (
+          <p className="rounded-[10px] bg-highlight-100 px-3 py-1.5 text-sm text-[#7a5300]">
+            {aiChecking ? t("exam.result.aiChecking") : t("exam.result.pending")}
+          </p>
+        )}
+        {aiChecking && <AutoRefresh />}
         {view.status === "expired" && <p className="text-sm text-neutral-600">{t("exam.result.expired")}</p>}
         {status?.best_score !== null && status?.best_score !== undefined && (
           <p className="text-sm font-semibold text-primary-700">
@@ -105,11 +115,13 @@ export default async function ExamResultPage({ params }: { params: Promise<{ sub
             ? <Badge tone="amber">{t("exam.result.pendingMark")}</Badge>
             : unanswered
               ? <Badge tone="gray">{t("exam.result.skipped")}</Badge>
-              : q.is_correct
-                ? <Badge tone="green">{t("exam.result.correct")}</Badge>
-                : q.type === "mcq"
-                  ? <Badge tone="red">{t("exam.result.wrong")}</Badge>
-                  : null;
+              : q.marking_status === "ai"
+                ? <Badge tone="green">{t("exam.result.byAi")}</Badge>
+                : q.is_correct
+                  ? <Badge tone="green">{t("exam.result.correct")}</Badge>
+                  : q.type === "mcq"
+                    ? <Badge tone="red">{t("exam.result.wrong")}</Badge>
+                    : null;
           return (
             <li key={q.id}>
               <Card className={cn("space-y-3 border-l-4",

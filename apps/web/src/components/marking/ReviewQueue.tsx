@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { toBanglaDigits } from "@rupshi/shared";
+import { markingParamsFromDb, toBanglaDigits } from "@rupshi/shared";
 import { getT } from "@/lib/i18n-server";
 import { createClient } from "@/lib/supabase/server";
 import { scoreText } from "@/lib/exam";
@@ -7,6 +7,8 @@ import type { MarkingItem } from "@/lib/marking/types";
 import { cn } from "@/lib/cn";
 import { Badge, Card } from "@/components/ui";
 import { MarkForm } from "./MarkForm";
+import { AiMarkButton } from "./AiMarkButton";
+import { hasAiKey } from "@/lib/ai/common";
 
 /** The "review scripts" page body, shared by /admin/marking and /teacher/review. */
 export async function ReviewQueue({ basePath, tab }: { basePath: string; tab: "pending" | "marked" }) {
@@ -26,6 +28,7 @@ export async function ReviewQueue({ basePath, tab }: { basePath: string; tab: "p
   const photo = new Map<string, string>();
   for (const s of signed ?? []) if (s.path && s.signedUrl) photo.set(s.path, s.signedUrl);
 
+  const aiOn = hasAiKey();
   const tabClass = (on: boolean) => cn("inline-flex min-h-11 items-center rounded-[10px] px-4 text-sm font-semibold",
     on ? "bg-primary-600 text-white" : "border border-neutral-300 bg-white text-neutral-700 hover:bg-primary-50");
 
@@ -43,6 +46,13 @@ export async function ReviewQueue({ basePath, tab }: { basePath: string; tab: "p
           {t("marking.tab.marked")}
         </Link>
       </nav>
+
+      {tab === "pending" && items.length > 0 && (
+        <Card className="space-y-2 border border-primary-100 bg-primary-50/40">
+          <p className="text-sm text-neutral-700">{aiOn ? t("aimark.note") : t("aimark.noKeyNote")}</p>
+          {aiOn && <AiMarkButton answerIds={items.slice(0, 10).map((i) => i.answer_id)} label="all" />}
+        </Card>
+      )}
 
       {items.length === 0 ? (
         <Card className="text-neutral-600">{t(tab === "pending" ? "marking.empty.pending" : "marking.empty.marked")}</Card>
@@ -95,6 +105,40 @@ export async function ReviewQueue({ basePath, tab }: { basePath: string; tab: "p
                     <summary className="cursor-pointer font-semibold">{t("marking.modelAnswer")}</summary>
                     <p className="mt-1 whitespace-pre-line">{i.model_answer}</p>
                     {i.rubric && <p className="mt-2 whitespace-pre-line"><span className="font-semibold">{t("marking.rubric")}:</span> {i.rubric}</p>}
+                    {(() => {
+                      const params = markingParamsFromDb(i.marking_params);
+                      return params && (
+                        <div className="mt-2">
+                          <p className="font-semibold">{t("aimark.form")}:</p>
+                          <ul className="ml-4 list-disc">
+                            {params.points.map((p, n) => <li key={n}>{p.text}: {num(scoreText(p.marks))}</li>)}
+                            {params.languageMarks > 0 && <li>{t("rubric.language")}: {num(scoreText(params.languageMarks))}</li>}
+                          </ul>
+                        </div>
+                      );
+                    })()}
+                  </details>
+                )}
+
+                {i.ai_details && (
+                  <details className="rounded-[10px] border border-neutral-200 px-3 py-2 text-sm text-neutral-800" open={i.ai_details.readable === false}>
+                    <summary className="cursor-pointer font-semibold">
+                      {i.ai_details.readable === false ? t("aimark.couldNotRead") : t("aimark.details", { marks: num(scoreText(Number(i.ai_details.total))), max: num(scoreText(Number(i.ai_details.max))) })}
+                    </summary>
+                    {i.ai_details.readable !== false && (
+                      <ul className="mt-1 space-y-1">
+                        {(i.ai_details.points ?? []).map((p, n) => (
+                          <li key={n}>
+                            <span className="font-semibold">{p.text}</span>: {num(scoreText(p.awarded))}/{num(scoreText(p.max))}
+                            {p.comment && <span className="text-neutral-600"> · {p.comment}</span>}
+                          </li>
+                        ))}
+                        {Number(i.ai_details.languageMax) > 0 && (
+                          <li><span className="font-semibold">{t("rubric.language")}</span>: {num(scoreText(Number(i.ai_details.languageAwarded)))}/{num(scoreText(Number(i.ai_details.languageMax)))}</li>
+                        )}
+                      </ul>
+                    )}
+                    {i.ai_details.teacherNote && <p className="mt-1 text-[#7a5300]">{t("aimark.noteForTeacher")}: {i.ai_details.teacherNote}</p>}
                   </details>
                 )}
 
@@ -105,7 +149,10 @@ export async function ReviewQueue({ basePath, tab }: { basePath: string; tab: "p
                 )}
 
                 {tab === "pending" ? (
-                  <MarkForm answerId={i.answer_id} max={Number(i.max_marks)} current={null} feedback={null} isChange={false} />
+                  <>
+                    {aiOn && <AiMarkButton answerIds={[i.answer_id]} />}
+                    <MarkForm answerId={i.answer_id} max={Number(i.max_marks)} current={null} feedback={null} isChange={false} />
+                  </>
                 ) : (
                   <details>
                     <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm font-semibold text-primary-700 hover:underline">{t("marking.change")}</summary>

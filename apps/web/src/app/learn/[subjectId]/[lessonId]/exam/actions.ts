@@ -1,9 +1,12 @@
 "use server";
 
+import { after } from "next/server";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { isUuid, type MessageKey } from "@rupshi/shared";
 import { createClient } from "@/lib/supabase/server";
 import type { ExamAttemptView } from "@/lib/exam";
+import { hasAiKey } from "@/lib/ai/common";
+import { aiMarkAttempt } from "@/lib/marking/ai";
 
 export type ExamResult = { ok: true; view: ExamAttemptView } | { ok: false; error: MessageKey };
 
@@ -43,5 +46,9 @@ export async function submitExam(attemptId: string): Promise<ExamResult> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("submit_exam", { p_attempt_id: attemptId });
   if (error || !data) return { ok: false, error: errorKey(error) };
-  return { ok: true, view: data as ExamAttemptView };
+  const view = data as ExamAttemptView;
+  // Written answers: AI marks them right after the student gets the paper back
+  // (the result page shows "AI is checking" and refreshes). A teacher can still change the marks.
+  if (hasAiKey() && view.questions.some((q) => q.marking_status === "pending_teacher")) after(() => aiMarkAttempt(attemptId));
+  return { ok: true, view };
 }

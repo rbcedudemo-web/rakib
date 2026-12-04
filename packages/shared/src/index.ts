@@ -7,3 +7,5 @@ export * from "./lesson";
 export * from "./progress";
 export * from "./questions";
 export * from "./questionImport";
+export * from "./tutorBank";
+export * from "./markingParams";

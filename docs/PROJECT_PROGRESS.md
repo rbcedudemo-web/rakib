@@ -1,5 +1,27 @@
 # Project Progress
 
+## 30 Nov 2026 — D6 AI Tutor and AI marking of written answers
+Done
+- AI Tutor on every lesson page (replaces "coming soon"). Answers only about that lesson: Claude
+  Haiku 5.5 reads the lesson transcript, note PDF and the teachers' approved answers, and politely
+  refuses other topics. One chat per student, lesson and day; 30 questions a day (setting
+  `tutor_daily_limit`); teachers can try it with no limit.
+- Own answer bank (`lesson_qa`) to cut cost: every question is first matched against the lesson's
+  bank (approved answers: close match; unchecked AI answers: exact match only). A match costs
+  nothing. New standalone AI answers are added unchecked; teachers approve, edit, delete or add
+  their own under Admin/Teacher → AI Tutor answers.
+- Marking rules form ("নম্বর দেওয়ার নিয়ম") per written question in the question bank: parts with
+  marks (creative questions start as ক 1, খ 2, গ 3, ঘ 4), part marks on/off, marks for language,
+  strictness, extra notes. Must add up to the exam's written marks.
+- AI marking: right after a student submits, Claude Sonnet 5.5 reads the answer photos and marks
+  each part by the form; the student sees marks and a comment within seconds (the result page
+  refreshes itself). Unreadable photos stay with the teacher. Teachers see AI's marks per part,
+  can change them (AI never overwrites a teacher), and can press "AI দিয়ে দেখাও" for waiting scripts.
+- Everything AI is off until `ANTHROPIC_API_KEY` is set in Vercel; without it the site works as before.
+
+Pending
+- Rakib: run `d6-ai-update.sql`, create an Anthropic Console account with credits and put the key in Vercel.
+
 ## 29 Nov 2026 — One Word file with MCQ and creative (সৃজনশীল) questions
 - Bulk import reads written/creative questions from the same file after a heading ("সৃজনশীল প্রশ্ন",
   "লিখিত প্রশ্ন", "Written questions"); "বহুনির্বাচনি প্রশ্ন"/"MCQ" switches back. Everything up to
