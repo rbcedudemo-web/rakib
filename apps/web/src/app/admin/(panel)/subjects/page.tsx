@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { subjectName, type SubjectRow } from "@/lib/admin/catalog";
 import { Badge } from "@/components/ui";
 import { SubjectToggle } from "./SubjectToggle";
+import { AddSubjectForm } from "./AddSubjectForm";
 
 export const metadata = { title: "Subjects" };
 
@@ -31,7 +32,8 @@ export default async function SubjectsPage({ searchParams }: { searchParams: Pro
       <h1 className="text-2xl font-bold text-neutral-900 sm:text-3xl">{t("admin.subjects.title")}</h1>
       <p className="mt-1 text-sm text-neutral-600">{t("admin.subjects.note")}</p>
 
-      <form className="mt-5 flex flex-wrap items-end gap-3" method="get">
+      <div className="mt-5 flex flex-wrap items-end gap-3">
+      <form className="flex flex-wrap items-end gap-3" method="get">
         <label className="grid gap-1 text-sm font-semibold text-neutral-700">
           {t("admin.filter.class")}
           <select name="class" defaultValue={classId} className={selectClass}>
@@ -48,6 +50,8 @@ export default async function SubjectsPage({ searchParams }: { searchParams: Pro
           {t("admin.filter.apply")}
         </button>
       </form>
+        <AddSubjectForm key={`${classId}-${version}`} classId={classId} version={version} versionLabel={t(`version.${version}` as MessageKey)} />
+      </div>
 
       <div className="mt-6 overflow-x-auto rounded-card border border-neutral-200 bg-white">
         <table className="w-full min-w-[520px] text-left text-sm">
