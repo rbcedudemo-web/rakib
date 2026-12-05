@@ -42,9 +42,9 @@ export function ButtonLink({
   return <Link className={cn(buttonClass(variant, size), className)} {...props} />;
 }
 
-export function Card({ className, children }: { className?: string; children: ReactNode }) {
+export function Card({ className, children, id }: { className?: string; children: ReactNode; id?: string }) {
   return (
-    <div className={cn("rounded-card border border-neutral-200 bg-white p-5 shadow-sm", className)}>
+    <div id={id} className={cn("rounded-card border border-neutral-200 bg-white p-5 shadow-sm", className)}>
       {children}
     </div>
   );

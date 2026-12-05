@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useTransition } from "react";
 import type { MessageKey } from "@rupshi/shared";
 import { useT } from "@/lib/i18n-client";
@@ -43,7 +44,12 @@ export function StartExam({ lessonId, resultBase, studentId, disabled }: { lesso
       >
         {pending ? "…" : t("exam.start")}
       </Button>
-      {error && <p role="alert" className="mt-2 text-sm font-semibold text-accent-700">{t(error)}</p>}
+      {error && (
+        <p role="alert" className="mt-2 text-sm font-semibold text-accent-700">
+          {t(error)}
+          {error === "exam.error.noPackage" && <> <Link href="/me/subscription" className="underline">{t("home.getPackage")}</Link></>}
+        </p>
+      )}
     </div>
   );
 }

@@ -1,87 +1,130 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
-import { formatBdPhone } from "@rupshi/shared";
+import { useActionState, useEffect, useState } from "react";
 import { useT } from "@/lib/i18n-client";
+import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui";
 import { loginAction, type LoginState } from "./actions";
 
-export function LoginForm({ configured }: { configured: boolean }) {
+const input = "h-12 w-full rounded-[10px] border border-neutral-300 px-4 text-base focus:border-primary-500";
+const label = "mb-1 block text-sm font-semibold text-neutral-700";
+
+export function LoginForm({ configured, signedOut }: { configured: boolean; signedOut?: "device" | "blocked" | null }) {
   const { t } = useT();
-  const [state, action, pending] = useActionState<LoginState, FormData>(loginAction, { step: "phone" });
-  const [editingPhone, setEditingPhone] = useState(false);
-  const onCodeStep = state.step === "code" && !editingPhone;
+  const [state, action, pending] = useActionState<LoginState, FormData>(loginAction, { mode: "password" });
+  const [shownMode, setMode] = useState<"password" | "code">(state.mode);
+  const [editingId, setEditingId] = useState(false);
+  useEffect(() => {
+    setMode(state.mode);
+    setEditingId(false);
+  }, [state]);
+  const onCodeStep = shownMode === "code" && state.mode === "code" && state.step === "code" && !editingId;
+  const showError = state.error && state.mode === shownMode && !editingId;
+
+  const tab = (m: "password" | "code", text: string) => (
+    <button type="button" role="tab" aria-selected={shownMode === m}
+      onClick={() => { setMode(m); setEditingId(true); }}
+      className={cn("min-h-11 flex-1 rounded-[10px] px-2 text-sm font-semibold",
+        shownMode === m ? "bg-white text-primary-700 shadow-sm" : "text-neutral-600")}>
+      {text}
+    </button>
+  );
 
   return (
-    <form
-      action={(fd) => {
-        setEditingPhone(false);
-        return action(fd);
-      }}
-      className="space-y-4"
-    >
-      {!configured && (
-        <p className="rounded-lg bg-highlight-100 px-3 py-2 text-sm text-[#7a5300]">{t("login.notConfigured")}</p>
+    <div className="space-y-4">
+      {signedOut === "device" && (
+        <p className="rounded-lg bg-highlight-100 px-3 py-2 text-sm text-[#7a5300]">{t("login.signedOutDevice")}</p>
       )}
+      <div role="tablist" className="flex gap-1 rounded-xl bg-neutral-100 p-1">
+        {tab("password", t("login.tab.password"))}
+        {tab("code", t("login.tab.code"))}
+      </div>
 
-      {onCodeStep ? (
-        <>
-          <input type="hidden" name="step" value="code" />
-          <input type="hidden" name="phone" value={state.phone} />
-          <p className="text-sm text-neutral-600">
-            {t("login.codeSentTo")}: <strong className="text-neutral-900">{formatBdPhone(state.phone!)}</strong>{" "}
-            <button type="button" className="font-semibold text-primary-700 underline" onClick={() => setEditingPhone(true)}>
-              {t("login.changeNumber")}
+      <form
+        action={action}
+        className="space-y-4"
+      >
+        {!configured && (
+          <p className="rounded-lg bg-highlight-100 px-3 py-2 text-sm text-[#7a5300]">{t("login.notConfigured")}</p>
+        )}
+        <input type="hidden" name="mode" value={shownMode} />
+
+        {onCodeStep ? (
+          <>
+            <input type="hidden" name="step" value="code" />
+            <input type="hidden" name="id" value={state.id} />
+            <p className="text-sm text-neutral-600">
+              {t("login.codeSentTo")}: <strong className="text-neutral-900">{state.id}</strong>{" "}
+              <button type="button" className="font-semibold text-primary-700 underline" onClick={() => setEditingId(true)}>
+                {t("login.changeNumber")}
+              </button>
+            </p>
+            <label className="block">
+              <span className={label}>{t("login.code")}</span>
+              <input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required autoFocus
+                className="h-12 w-full rounded-[10px] border border-neutral-300 px-4 text-center text-2xl tracking-[0.5em] focus:border-primary-500" />
+            </label>
+            <p className="rounded-lg bg-primary-50 px-3 py-2 text-sm text-primary-800">{t("login.demoHint")}</p>
+            <label className="block">
+              <span className={label}>{t("login.newPassword")}</span>
+              <input name="password" type="password" autoComplete="new-password" required minLength={8} className={input} />
+            </label>
+            <label className="block">
+              <span className={label}>{t("login.confirmPassword")}</span>
+              <input name="confirm" type="password" autoComplete="new-password" required minLength={8} className={input} />
+            </label>
+            <p className="text-xs text-neutral-500">{t("login.passwordRule")}</p>
+          </>
+        ) : (
+          <>
+            <label className="block">
+              <span className={label}>{t("login.id")}</span>
+              <input name="id" type="text" inputMode="email" autoComplete="username" placeholder={t("login.idPlaceholder")}
+                defaultValue={state.id ?? ""} required autoFocus className={input} />
+            </label>
+            {shownMode === "password" && (
+              <label className="block">
+                <span className={label}>{t("login.password")}</span>
+                <input name="password" type="password" autoComplete="current-password" required className={input} />
+              </label>
+            )}
+            {shownMode === "code" && <p className="text-sm text-neutral-600">{t("login.codeExplain")}</p>}
+          </>
+        )}
+
+        {showError && (
+          <div role="alert" className="space-y-2 text-sm font-semibold text-accent-700">
+            <p>{t(state.error!)}</p>
+            {state.devices && (
+              <>
+                <ul className="list-disc pl-5 font-normal text-neutral-700">
+                  {state.devices.map((d, i) => <li key={i}>{d}</li>)}
+                </ul>
+                <label className="flex items-start gap-2 font-normal text-neutral-800">
+                  <input type="checkbox" name="replace" value="1" className="mt-1 h-4 w-4" />
+                  <span>{t("login.replaceDevice")}</span>
+                </label>
+              </>
+            )}
+          </div>
+        )}
+
+        <Button type="submit" size="lg" className="w-full" disabled={pending || !configured}>
+          {shownMode === "password" ? t("header.login") : onCodeStep ? t("login.savePassword") : t("login.sendCode")}
+        </Button>
+
+        {shownMode === "password" && (
+          <p className="text-center text-sm">
+            <button type="button" className="font-semibold text-primary-700 underline" onClick={() => { setMode("code"); setEditingId(true); }}>
+              {t("login.forgot")}
             </button>
           </p>
-          <label className="block">
-            <span className="mb-1 block text-sm font-semibold text-neutral-700">{t("login.code")}</span>
-            <input
-              name="code"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              pattern="[0-9]{6}"
-              maxLength={6}
-              required
-              autoFocus
-              className="h-12 w-full rounded-[10px] border border-neutral-300 px-4 text-center text-2xl tracking-[0.5em] focus:border-primary-500"
-            />
-          </label>
-          <p className="rounded-lg bg-primary-50 px-3 py-2 text-sm text-primary-800">{t("login.demoHint")}</p>
-        </>
-      ) : (
-        <label className="block">
-          <span className="mb-1 block text-sm font-semibold text-neutral-700">{t("login.phone")}</span>
-          <input
-            name="phone"
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel"
-            placeholder="01XXXXXXXXX"
-            defaultValue={state.phone ? `0${state.phone.slice(3)}` : ""}
-            required
-            autoFocus
-            className="h-12 w-full rounded-[10px] border border-neutral-300 px-4 text-lg focus:border-primary-500"
-          />
-        </label>
-      )}
-
-      {state.error && !editingPhone && (
-        <p role="alert" className="text-sm font-semibold text-accent-700">
-          {t(state.error)}
+        )}
+        <p className="text-center text-sm">
+          <Link href="/admin/login" className="text-neutral-500 underline hover:text-primary-700">{t("login.adminLink")}</Link>
         </p>
-      )}
-
-      <Button type="submit" size="lg" className="w-full" disabled={pending || !configured}>
-        {onCodeStep ? t("login.verify") : t("login.sendCode")}
-      </Button>
-
-      <p className="text-center text-sm">
-        <Link href="/admin/login" className="text-neutral-500 underline hover:text-primary-700">
-          {t("login.adminLink")}
-        </Link>
-      </p>
-    </form>
+      </form>
+    </div>
   );
 }

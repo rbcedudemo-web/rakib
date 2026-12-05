@@ -9,6 +9,7 @@ import { cn } from "@/lib/cn";
 import { buttonClass } from "./ui";
 import { LanguageToggle } from "./LanguageToggle";
 import { Logo } from "./Logo";
+import { NoticeBell, type HeaderNotice } from "./NoticeBell";
 
 export interface HeaderUser {
   name: string;
@@ -134,7 +135,7 @@ function ProfileMenu({ user }: { user: HeaderUser }) {
   );
 }
 
-export function Header({ user }: { user?: HeaderUser | null }) {
+export function Header({ user, notices = [] }: { user?: HeaderUser | null; notices?: HeaderNotice[] }) {
   const { t } = useT();
   const pathname = usePathname() ?? "/";
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -185,6 +186,7 @@ export function Header({ user }: { user?: HeaderUser | null }) {
         </form>
         <div className="ml-auto flex items-center gap-2 md:ml-0">
           <LanguageToggle />
+          <NoticeBell notices={notices} />
           {user ? (
             <ProfileMenu user={user} />
           ) : (

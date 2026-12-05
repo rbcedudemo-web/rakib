@@ -8,7 +8,7 @@ export interface NavItem {
   children?: NavItem[];
 }
 
-/** Header menu, in the order Rakib approved on 23 Nov 2026. */
+/** Header menu, in the order Rakib approved on 23 Nov 2026. Notice is a bell icon in the header (2 Dec). */
 export const MAIN_MENU: NavItem[] = [
   { key: "nav.home", href: "/" },
   {
@@ -22,13 +22,12 @@ export const MAIN_MENU: NavItem[] = [
   { key: "nav.reports", href: "/reports" },
   { key: "nav.community", href: "/community" },
   { key: "nav.terms", href: "/terms" },
-  { key: "nav.notice", href: "/notice" },
   { key: "nav.contact", href: "/contact" },
 ];
 
 export const PROFILE_MENU: Record<Role, NavItem[]> = {
   student: [
-    { key: "profile.student.profile", href: "/me/profile" },
+    { key: "profile.student.profile", href: "/me/settings" },
     { key: "profile.student.dashboard", href: "/me" },
     { key: "profile.student.courses", href: "/me/courses" },
     { key: "profile.student.progress", href: "/reports" },
@@ -56,6 +55,8 @@ export const PROFILE_MENU: Record<Role, NavItem[]> = {
     { key: "admin.nav.marking", href: "/admin/marking" },
     { key: "admin.nav.results", href: "/admin/results" },
     { key: "admin.nav.teachers", href: "/admin/teachers" },
+    { key: "admin.nav.classRequests", href: "/admin/class-requests" },
+    { key: "admin.nav.notices", href: "/admin/notices" },
     { key: "profile.logout", href: "/logout" },
   ],
 };

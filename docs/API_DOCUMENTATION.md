@@ -67,5 +67,17 @@ bank editing in `apps/web/src/lib/tutor/bankActions.ts`, `saveMarkingParams` (qu
 `aiMarkNow` (`apps/web/src/lib/marking/actions.ts`). `submitExam` runs AI marking after the response
 with `after()`. AI cost goes to `ai_usage_log` (tasks `tutor`, `marking`).
 
+## Login, packages, notices, class change (D8)
+RPC: `session_check(device)` ('ok' | 'device' | 'blocked', called by the middleware on every page),
+`my_packages()`, `demo_buy(kind)` (hints `pay.error.*`), `request_class_change(class, version, group)`
+(status pending | same | warning | blocked; hints `class.error.*`), `my_class_status()`,
+`class_requests(status)`, `class_requests_pending_count()`, `decide_class_change(id, approve, note)`
+(admin). Tables `user_devices`, `student_blocks`, `subject_passes`, `class_change_requests`,
+`class_down_attempts`; columns `profiles.school_name`, `notices.is_active`. Exams raise
+`exam.error.noPackage`, `tutor_start` raises `tutor.error.noPackage` when the package is needed.
+Server actions: `loginAction` (`apps/web/src/app/login/actions.ts`), `demoBuy`, `requestClassChange`,
+`saveSchool`, `changePassword`, `removeDevice` (`apps/web/src/lib/account/actions.ts`), `addNotice`,
+`setNoticeActive`, `deleteNotice` (admin notices), `decideClassRequest` (admin class requests).
+
 ## Planned
 Android app (PR #7) last.

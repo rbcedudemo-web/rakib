@@ -2,6 +2,11 @@
 
 | Date | Decision | By |
 | --- | --- | --- |
+| 5 Dec 2026 | Login: mobile or email + password; code (demo 123456) only for a new account or a forgotten password; max 2 devices per student, 3rd login can sign out the oldest | Rakib (2 Dec) / Claude |
+| 5 Dec 2026 | "RBC আমার বিষয়" package unlocks exams and AI Tutor per class; videos and notes free; demo payment is UI only | Rakib (2 Dec) / Claude |
+| 5 Dec 2026 | Class change upward only with admin approval; 3 lower-class tries = 7-day block; no package carries over | Rakib (2 Dec) |
+| 5 Dec 2026 | Notice moves from the menu to a bell icon popup, shown once per new notice | Rakib (2 Dec) |
+| 5 Dec 2026 | AI Tutor shows "this is an AI, not a person" (Anthropic guidance for services used by minors) | Claude |
 | 22 Nov 2026 | Phase 1 is an investor demo: web + Android, no iOS, free tools only | Rakib |
 | 22 Nov 2026 | Live class and payment as UI only; no IPTV or LMS licence now | Rakib |
 | 22 Nov 2026 | Demo content: Class 9–10 Bangla, Math, English; AI exams per lesson | Rakib |

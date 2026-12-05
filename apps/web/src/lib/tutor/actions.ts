@@ -13,7 +13,7 @@ export type TutorResult =
   | { ok: true; answer: string; source: TutorSource; used: number; limit: number | null }
   | { ok: false; error: MessageKey };
 
-const DB_ERRORS = ["tutor.error.length", "tutor.error.locked", "tutor.error.limit"] as const;
+const DB_ERRORS = ["tutor.error.length", "tutor.error.locked", "tutor.error.limit", "tutor.error.noPackage"] as const;
 const AI_ERRORS: Record<AiError["code"], MessageKey> = {
   noKey: "tutor.error.noKey",
   aiBusy: "tutor.error.busy",
