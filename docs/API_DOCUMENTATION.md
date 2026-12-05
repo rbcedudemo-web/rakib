@@ -79,5 +79,11 @@ Server actions: `loginAction` (`apps/web/src/app/login/actions.ts`), `demoBuy`, 
 `saveSchool`, `changePassword`, `removeDevice` (`apps/web/src/lib/account/actions.ts`), `addNotice`,
 `setNoticeActive`, `deleteNotice` (admin notices), `decideClassRequest` (admin class requests).
 
+## Live classes (D9)
+RPC: `live_stream(id)` (link for staff or a student of that class with the package; hints
+`live.error.notFound`, `live.error.locked`), `live_admin_list()` (admin), `live_allowed(kind, class)`.
+`live_classes.stream_url` is not readable by `anon`/`authenticated` (column grants).
+Server actions: `saveLiveClass`, `deleteLiveClass` (`apps/web/src/app/admin/(panel)/live/actions.ts`).
+
 ## Planned
 Android app (PR #7) last.

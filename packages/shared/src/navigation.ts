@@ -52,6 +52,7 @@ export const PROFILE_MENU: Record<Role, NavItem[]> = {
   admin: [
     { key: "admin.title", href: "/admin" },
     { key: "admin.nav.lessons", href: "/admin/lessons" },
+    { key: "admin.nav.live", href: "/admin/live" },
     { key: "admin.nav.marking", href: "/admin/marking" },
     { key: "admin.nav.results", href: "/admin/results" },
     { key: "admin.nav.teachers", href: "/admin/teachers" },

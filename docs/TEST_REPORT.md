@@ -1,5 +1,12 @@
 # Test Report
 
+## 5 Dec 2026 — D9 Live classes
+| Check | Result |
+| --- | --- |
+| Live database tests (`supabase/tests/live_test.sql`) | 13 / 13 passed: visitors and students see the schedule but not the link; no package, wrong package or other class is refused; live and SSC packages open their own classes; students cannot add classes or list links; admin lists, opens, adds, edits, deletes |
+| Earlier database tests | RLS, exam, marking, AI, account: all passed |
+| Typecheck, unit tests, production build | Passed |
+
 ## 5 Dec 2026 — D8 Login, packages, notices, class change
 | Check | Result |
 | --- | --- |

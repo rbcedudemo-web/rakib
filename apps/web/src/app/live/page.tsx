@@ -1,5 +1,7 @@
-import { ComingSoon } from "@/components/ComingSoon";
+import { LiveSchedule } from "@/components/live/LiveSchedule";
 
-export default function Page() {
-  return <ComingSoon titleKey="nav.live.classes" />;
+export const metadata = { title: "Live" };
+
+export default function LivePage() {
+  return <LiveSchedule section="live" />;
 }

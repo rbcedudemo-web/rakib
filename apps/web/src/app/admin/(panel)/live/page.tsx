@@ -1,0 +1,48 @@
+import { toBanglaDigits } from "@rupshi/shared";
+import { getT } from "@/lib/i18n-server";
+import { createClient } from "@/lib/supabase/server";
+import { Badge, Card } from "@/components/ui";
+import { LiveForm, LiveRowActions, type LiveRow } from "./LiveForms";
+
+export const metadata = { title: "Live classes" };
+
+export default async function AdminLivePage() {
+  const { t, locale } = await getT();
+  const num = (n: number) => (locale === "bn" ? toBanglaDigits(n) : String(n));
+  const supabase = await createClient();
+  const { data } = await supabase.rpc("live_admin_list");
+  const rows = (data ?? []) as LiveRow[];
+  const dateFmt = new Intl.DateTimeFormat(locale === "bn" ? "bn-BD" : "en-GB", {
+    timeZone: "Asia/Dhaka", weekday: "short", day: "numeric", month: "long", hour: "numeric", minute: "2-digit",
+  });
+  const kindLabel = (k: string) => t(k === "live" ? "nav.live.classes" : k === "ssc_prep" ? "live.kind.ssc" : "live.kind.hsc");
+  return (
+    <main className="space-y-5">
+      <div>
+        <h1 className="text-2xl font-bold text-neutral-900 sm:text-3xl">{t("live.admin.pageTitle")}</h1>
+        <p className="mt-1 text-sm text-neutral-600">{t("live.admin.intro")}</p>
+      </div>
+      <Card className="space-y-3">
+        <h2 className="text-lg font-bold text-neutral-900">{t("live.admin.new")}</h2>
+        <LiveForm />
+      </Card>
+      <ul className="space-y-3">
+        {rows.map((r) => (
+          <li key={r.id}>
+            <Card className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone={r.kind === "live" ? "green" : "amber"}>{kindLabel(r.kind)}</Badge>
+                <span className="text-xs text-neutral-500">{r.class_id ? t("live.forClass", { n: num(r.class_id) }) : t("live.allClasses")}</span>
+                {!r.stream_url && <Badge tone="red">{t("live.admin.noLink")}</Badge>}
+              </div>
+              <h2 className="font-bold text-neutral-900">{r.title}</h2>
+              <p className="text-sm text-neutral-600">{dateFmt.format(new Date(r.starts_at))} · {t("live.minutes", { n: num(r.duration_minutes) })}</p>
+              <LiveRowActions row={r} />
+            </Card>
+          </li>
+        ))}
+        {!rows.length && <li className="text-sm text-neutral-500">{t("live.none")}</li>}
+      </ul>
+    </main>
+  );
+}

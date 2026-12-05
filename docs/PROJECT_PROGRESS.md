@@ -1,5 +1,14 @@
 # Project Progress
 
+## 5 Dec 2026 — D9 Live classes and SSC/HSC preparation
+Done
+- `/live` and `/live/prep`: schedule for the student's own class (visitors see all), "now live" and
+  "ended" marks, join button 15 minutes before the start, recordings of the last 7 days.
+- `/live/watch/[id]`: plays the YouTube (Unlisted) live inside the site; only with the package.
+- Admin `/admin/live`: add, edit, delete classes (type, class or all, name, Dhaka time, minutes, link).
+- The link is hidden from the browser (column grants) and given only by `live_stream()`.
+- Admin subjects page: add, rename, delete (no lessons), reorder; classes 6–12 in admin pages.
+
 ## 5 Dec 2026 — D8 Password login, home cards, notices, class change
 Done
 - Login with mobile number or email + password (Rakib, 2 Dec). New account or forgotten password:

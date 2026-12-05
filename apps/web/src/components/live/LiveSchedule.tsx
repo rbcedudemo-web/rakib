@@ -1,0 +1,115 @@
+import { boardExamFor, toBanglaDigits, type ClassLevel, type MessageKey } from "@rupshi/shared";
+import { getT } from "@/lib/i18n-server";
+import { createClient, getSession } from "@/lib/supabase/server";
+import { Badge, ButtonLink, Card } from "@/components/ui";
+
+type Kind = "live" | "ssc_prep" | "hsc_prep";
+interface Row { id: string; kind: Kind; class_id: number | null; title: string; starts_at: string; duration_minutes: number }
+
+/** Minutes before the start when the "join" button opens. */
+export const JOIN_EARLY_MINUTES = 15;
+
+/** Live class or SSC/HSC prep schedule. Students see their own class; the link opens only with the package. */
+export async function LiveSchedule({ section }: { section: "live" | "prep" }) {
+  const { t, locale } = await getT();
+  const num = (n: number) => (locale === "bn" ? toBanglaDigits(n) : String(n));
+  const session = await getSession();
+  const profile = session?.profile;
+  const isStudent = profile?.role === "student" && !!profile.class_id;
+  const board = isStudent ? boardExamFor(profile!.class_id as ClassLevel) : null;
+  const kinds: Kind[] = section === "live" ? ["live"] : isStudent ? (board ? [`${board}_prep` as Kind] : []) : ["ssc_prep", "hsc_prep"];
+  const title: MessageKey = section === "live" ? "nav.live.classes" : "nav.live.prep";
+
+  const header = (
+    <div>
+      <h1 className="text-2xl font-bold text-neutral-900 sm:text-3xl">{t(title)}</h1>
+      <p className="mt-1 text-neutral-600">{t(section === "live" ? "live.intro" : "live.prepIntro")}</p>
+    </div>
+  );
+
+  if (section === "prep" && isStudent && !board)
+    return <main className="page max-w-3xl space-y-5 py-8">{header}<Card>{t("live.prepNotForClass")}</Card></main>;
+
+  const supabase = await createClient();
+  const now = Date.now();
+  const [{ data }, { data: pk }] = await Promise.all([
+    supabase
+      .from("live_classes")
+      .select("id, kind, class_id, title, starts_at, duration_minutes")
+      .in("kind", kinds)
+      .gte("starts_at", new Date(now - 7 * 86400_000).toISOString())
+      .order("starts_at")
+      .limit(60),
+    isStudent ? supabase.rpc("my_packages") : Promise.resolve({ data: null }),
+  ]);
+  const packages = (pk ?? {}) as Partial<Record<Kind, string | null>>;
+  const rows = ((data ?? []) as Row[]).filter((r) => !isStudent || r.class_id === null || r.class_id === profile!.class_id);
+  const staff = profile?.role === "admin" || profile?.role === "teacher";
+  const allowed = (k: Kind) => staff || (isStudent && !!packages[k]);
+
+  const dateFmt = new Intl.DateTimeFormat(locale === "bn" ? "bn-BD" : "en-GB", {
+    timeZone: "Asia/Dhaka", weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit",
+  });
+  const end = (r: Row) => new Date(r.starts_at).getTime() + r.duration_minutes * 60_000;
+  const upcoming = rows.filter((r) => end(r) >= now);
+  const past = rows.filter((r) => end(r) < now).reverse();
+  const anyLocked = isStudent && kinds.some((k) => !packages[k]);
+
+  const card = (r: Row) => {
+    const start = new Date(r.starts_at).getTime();
+    const running = now >= start && now <= end(r);
+    const open = now >= start - JOIN_EARLY_MINUTES * 60_000;
+    const ended = now > end(r);
+    return (
+      <li key={r.id}>
+        <Card className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              {running && <Badge tone="red">● {t("live.now")}</Badge>}
+              {ended && <Badge tone="gray">{t("live.ended")}</Badge>}
+              {section === "prep" && <Badge tone="amber">{t(r.kind === "ssc_prep" ? "live.kind.ssc" : "live.kind.hsc")}</Badge>}
+              <span className="text-xs text-neutral-500">{r.class_id ? t("live.forClass", { n: num(r.class_id) }) : t("live.allClasses")}</span>
+            </div>
+            <h2 className="mt-1 text-lg font-bold text-neutral-900">{r.title}</h2>
+            <p className="text-sm text-neutral-600">{dateFmt.format(new Date(r.starts_at))} · {t("live.minutes", { n: num(r.duration_minutes) })}</p>
+          </div>
+          {allowed(r.kind) ? (
+            open ? (
+              <ButtonLink href={`/live/watch/${r.id}`} variant={ended ? "secondary" : "primary"}>
+                {ended ? t("live.recording") : t("live.join")}
+              </ButtonLink>
+            ) : (
+              <span className="text-sm text-neutral-500">{t("live.opensBefore", { n: num(JOIN_EARLY_MINUTES) })}</span>
+            )
+          ) : session ? (
+            isStudent ? <ButtonLink href="/me/subscription" variant="secondary">🔒 {t("home.getPackage")}</ButtonLink> : null
+          ) : (
+            <ButtonLink href="/login" variant="secondary">{t("header.login")}</ButtonLink>
+          )}
+        </Card>
+      </li>
+    );
+  };
+
+  return (
+    <main className="page max-w-3xl space-y-5 py-8">
+      {header}
+      {anyLocked && (
+        <Card className="flex flex-wrap items-center justify-between gap-3 border border-highlight-500/40 bg-highlight-100/60">
+          <p className="text-sm text-[#5c3f00]">{t("live.lockedNote")}</p>
+          <ButtonLink href="/me/subscription">{t("home.getPackage")}</ButtonLink>
+        </Card>
+      )}
+      <section className="space-y-3">
+        <h2 className="text-lg font-bold text-neutral-900">{t("live.upcoming")}</h2>
+        {upcoming.length ? <ul className="space-y-3">{upcoming.map(card)}</ul> : <p className="text-neutral-500">{t("live.none")}</p>}
+      </section>
+      {past.length > 0 && (
+        <section className="space-y-3">
+          <h2 className="text-lg font-bold text-neutral-900">{t("live.past")}</h2>
+          <ul className="space-y-3">{past.map(card)}</ul>
+        </section>
+      )}
+    </main>
+  );
+}
