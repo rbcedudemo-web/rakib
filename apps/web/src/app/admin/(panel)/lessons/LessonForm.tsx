@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
-  DEMO_CLASS_LEVELS, formatDuration, isSubtitleFile, LESSON_FILES, lessonFilePath, MAX_NOTE_BYTES,
+  CLASS_LEVELS, formatDuration, isSubtitleFile, LESSON_FILES, lessonFilePath, MAX_NOTE_BYTES,
   MAX_TRANSCRIPT_CHARS, MAX_VIDEO_BYTES, parseYouTubeId, subtitleToText, toBanglaDigits, validateLesson, VERSIONS,
   type LessonError, type LessonField, type LessonInput, type MessageKey, type Version,
 } from "@rupshi/shared";
@@ -220,7 +220,7 @@ export function LessonForm({ mode, lessonId, subjects, chapters, initial, existi
           <Label text={t("admin.filter.class")} htmlFor="class">
             <select id="class" className={inputClass} value={classId}
               onChange={(e) => { setClassId(Number(e.target.value)); set("subjectId", ""); set("chapterId", ""); }}>
-              {DEMO_CLASS_LEVELS.map((c) => <option key={c} value={c}>{num(c)}</option>)}
+              {CLASS_LEVELS.map((c) => <option key={c} value={c}>{num(c)}</option>)}
             </select>
           </Label>
           <Label text={t("admin.filter.version")} htmlFor="version">

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import {
-  DEMO_CLASS_LEVELS, formatDuration, toBanglaDigits, VERSIONS, type MessageKey, type Version,
+  CLASS_LEVELS, formatDuration, toBanglaDigits, VERSIONS, type MessageKey, type Version,
 } from "@rupshi/shared";
 import { getT } from "@/lib/i18n-server";
 import { createClient } from "@/lib/supabase/server";
@@ -32,7 +32,7 @@ export default async function LessonsPage({ searchParams }: { searchParams: Prom
   const { t, locale } = await getT();
   const num = (n: number | string) => (locale === "bn" ? toBanglaDigits(n) : String(n));
   const sp = await searchParams;
-  const classId = DEMO_CLASS_LEVELS.includes(Number(sp.class) as never) ? Number(sp.class) : DEMO_CLASS_LEVELS[0];
+  const classId = CLASS_LEVELS.includes(Number(sp.class) as never) ? Number(sp.class) : 9;
   const version: Version = (VERSIONS as readonly string[]).includes(sp.version ?? "") ? (sp.version as Version) : "bangla";
 
   const supabase = await createClient();
@@ -76,7 +76,7 @@ export default async function LessonsPage({ searchParams }: { searchParams: Prom
         <label className="grid gap-1 text-sm font-semibold text-neutral-700">
           {t("admin.filter.class")}
           <select name="class" defaultValue={classId} className={selectClass}>
-            {DEMO_CLASS_LEVELS.map((c) => (
+            {CLASS_LEVELS.map((c) => (
               <option key={c} value={c}>{num(c)}</option>
             ))}
           </select>

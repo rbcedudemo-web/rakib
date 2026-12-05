@@ -1,4 +1,4 @@
-import { DEMO_CLASS_LEVELS, formatBdPhone, toBanglaDigits } from "@rupshi/shared";
+import { CLASS_LEVELS, formatBdPhone, toBanglaDigits } from "@rupshi/shared";
 import { getT } from "@/lib/i18n-server";
 import { createClient } from "@/lib/supabase/server";
 import { Badge, Card } from "@/components/ui";
@@ -21,7 +21,7 @@ export default async function TeachersPage() {
     supabase.from("profiles").select("id, full_name, phone, is_active, teacher_subjects(subject_id)")
       .eq("role", "teacher").order("created_at").returns<TeacherRow[]>(),
     supabase.from("subjects").select("id, class_id, version, name_bn, name_en")
-      .in("class_id", [...DEMO_CLASS_LEVELS]).eq("is_active", true).order("class_id").order("version").order("sort").returns<SubjectOption[]>(),
+      .in("class_id", [...CLASS_LEVELS]).eq("is_active", true).order("class_id").order("version").order("sort").returns<SubjectOption[]>(),
   ]);
   const all = subjects ?? [];
   const byId = new Map(all.map((s) => [s.id, s]));
