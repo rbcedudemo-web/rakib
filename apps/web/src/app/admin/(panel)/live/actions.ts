@@ -1,8 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { CLASS_LEVELS, isUuid, parseYouTubeId, type MessageKey } from "@rupshi/shared";
+import { CLASS_LEVELS, isUuid, type MessageKey } from "@rupshi/shared";
 import { createClient, getSession } from "@/lib/supabase/server";
+import { hmsConfigured, roomRecordings, type Recording } from "@/lib/live/hms";
 
 export interface LiveInput {
   kind: string;
@@ -10,7 +11,6 @@ export interface LiveInput {
   title: string;
   startsLocal: string; // "2026-12-10T19:00", Dhaka time
   minutes: number;
-  url: string;
 }
 export type LiveResult = { ok: true } | { ok: false; error: MessageKey };
 
@@ -32,9 +32,7 @@ function clean(input: LiveInput): { row: Record<string, unknown> } | { error: Me
   if (!(minutes >= 5 && minutes <= 600)) return { error: "live.admin.error.minutes" };
   const classId = input.classId === "" ? null : Number(input.classId);
   if (classId !== null && !(CLASS_LEVELS as readonly number[]).includes(classId)) return { error: "live.admin.error.failed" };
-  const url = input.url.trim();
-  if (url && !parseYouTubeId(url) && !/^https:\/\//i.test(url)) return { error: "live.admin.error.url" };
-  return { row: { kind: input.kind, class_id: classId, title, starts_at: starts.toISOString(), duration_minutes: minutes, stream_url: url || null } };
+  return { row: { kind: input.kind, class_id: classId, title, starts_at: starts.toISOString(), duration_minutes: minutes } };
 }
 
 function done(): LiveResult {
@@ -66,4 +64,22 @@ export async function deleteLiveClass(id: string): Promise<LiveResult> {
   const { error } = await supabase.from("live_classes").delete().eq("id", id);
   if (error) return { ok: false, error: "live.admin.error.failed" };
   return done();
+}
+
+export type RecordingsResult = { ok: true; list: Recording[] } | { ok: false; error: MessageKey };
+
+/** Recordings of one class from 100ms. Admin only; students never get these. */
+export async function liveRecordings(id: string): Promise<RecordingsResult> {
+  const supabase = await admin();
+  if (!supabase || !isUuid(id)) return { ok: false, error: "admin.error.notAllowed" };
+  if (!hmsConfigured()) return { ok: false, error: "live.error.noService" };
+  const { data } = await supabase.rpc("live_admin_list");
+  const row = ((data ?? []) as { id: string; hms_room_id: string | null }[]).find((r) => r.id === id);
+  if (!row?.hms_room_id) return { ok: true, list: [] };
+  try {
+    return { ok: true, list: await roomRecordings(row.hms_room_id) };
+  } catch (e) {
+    console.error("live recordings failed", e);
+    return { ok: false, error: "live.error.server" };
+  }
 }

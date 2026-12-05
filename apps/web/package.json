@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@100mslive/hms-video-store": "^0.15.4",
     "@anthropic-ai/sdk": "^1.14.0",
     "@fontsource/hind-siliguri": "^5.1.0",
     "@rupshi/shared": "0.1.0",

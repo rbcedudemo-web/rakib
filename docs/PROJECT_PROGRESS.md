@@ -2,11 +2,15 @@
 
 ## 5 Dec 2026 — D9 Live classes and SSC/HSC preparation
 Done
-- `/live` and `/live/prep`: schedule for the student's own class (visitors see all), "now live" and
-  "ended" marks, join button 15 minutes before the start, recordings of the last 7 days.
-- `/live/watch/[id]`: plays the YouTube (Unlisted) live inside the site; only with the package.
-- Admin `/admin/live`: add, edit, delete classes (type, class or all, name, Dhaka time, minutes, link).
-- The link is hidden from the browser (column grants) and given only by `live_stream()`.
+- `/live` and `/live/prep`: today's classes, then the coming days, for the student's own class
+  (visitors see all); join button 15 minutes before the start. No recordings for students (Rakib).
+- `/live/watch/[id]`: Zoom/Meet-style class room on 100ms. Teacher: camera, mic, screen share, end
+  class, raised hands, give/take the microphone. Students: chat, raise hand, speak when given the mic.
+  Student ID drifts over the video as a watermark; picture-in-picture and right-click are off.
+  Screen recording cannot be blocked in a web browser; the Android app will block it (FLAG_SECURE).
+- Admin `/admin/live`: add, edit, delete classes (type, class or all, name, Dhaka time, minutes),
+  "teach the class" link, recordings (admin only, kept 15 days by 100ms).
+- The room id is hidden from the browser (column grants) and given only through `live_join()`.
 - Admin subjects page: add, rename, delete (no lessons), reorder; classes 6–12 in admin pages.
 
 ## 5 Dec 2026 — D8 Password login, home cards, notices, class change

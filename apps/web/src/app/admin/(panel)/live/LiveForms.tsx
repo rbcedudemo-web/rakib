@@ -4,11 +4,12 @@ import { useState, useTransition } from "react";
 import { CLASS_LEVELS, toBanglaDigits, type MessageKey } from "@rupshi/shared";
 import { useT } from "@/lib/i18n-client";
 import { Button } from "@/components/ui";
-import { deleteLiveClass, saveLiveClass, type LiveInput } from "./actions";
+import { deleteLiveClass, liveRecordings, saveLiveClass, type LiveInput } from "./actions";
+import type { Recording } from "@/lib/live/hms";
 
 const input = "h-11 w-full rounded-[10px] border border-neutral-300 bg-white px-3 text-sm focus:border-primary-500";
 
-export interface LiveRow { id: string; kind: string; class_id: number | null; title: string; starts_at: string; duration_minutes: number; stream_url: string | null }
+export interface LiveRow { id: string; kind: string; class_id: number | null; title: string; starts_at: string; duration_minutes: number; hms_room_id: string | null }
 
 /** "2026-12-10T19:00" in Dhaka time, for a datetime-local box. */
 function dhakaLocal(iso: string) {
@@ -27,7 +28,7 @@ export function LiveForm({ row, onDone }: { row?: LiveRow; onDone?: () => void }
       const el = e.currentTarget;
       const f = new FormData(el);
       const v = (k: string) => String(f.get(k) ?? "");
-      const data: LiveInput = { kind: v("kind"), classId: v("class"), title: v("title"), startsLocal: v("starts"), minutes: Number(v("minutes")), url: v("url") };
+      const data: LiveInput = { kind: v("kind"), classId: v("class"), title: v("title"), startsLocal: v("starts"), minutes: Number(v("minutes")) };
       start(async () => {
         const r = await saveLiveClass(row?.id ?? null, data);
         setMsg(r.ok ? { ok: true, key: "live.admin.saved" } : { ok: false, key: r.error });
@@ -57,10 +58,6 @@ export function LiveForm({ row, onDone }: { row?: LiveRow; onDone?: () => void }
         <label className="grid gap-1 text-sm font-semibold text-neutral-700">{t("live.admin.minutes")}
           <input name="minutes" type="number" min={5} max={600} required defaultValue={row?.duration_minutes ?? 60} className={input} />
         </label>
-        <label className="grid gap-1 text-sm font-semibold text-neutral-700 sm:col-span-2">{t("live.admin.url")}
-          <input name="url" type="url" inputMode="url" placeholder="https://youtube.com/live/…" defaultValue={row?.stream_url ?? ""} className={input} />
-          <span className="text-xs font-normal text-neutral-500">{t("live.admin.urlNote")}</span>
-        </label>
       </div>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={pending}>{row ? t("admin.subjects.saveChanges") : t("live.admin.add")}</Button>
@@ -87,6 +84,32 @@ export function LiveRowActions({ row }: { row: LiveRow }) {
       ) : (
         <Button type="button" variant="ghost" onClick={() => setMode("delete")}>{t("notice.admin.delete")}</Button>
       )}
+    </div>
+  );
+}
+
+/** Admin only: the class recordings kept in 100ms (download links last one hour). */
+export function RecordingsButton({ id }: { id: string }) {
+  const { t } = useT();
+  const [list, setList] = useState<Recording[] | null>(null);
+  const [err, setErr] = useState<MessageKey | null>(null);
+  const [pending, start] = useTransition();
+  return (
+    <div className="space-y-2">
+      <Button type="button" variant="secondary" disabled={pending} onClick={() => start(async () => {
+        const r = await liveRecordings(id);
+        if (r.ok) { setList(r.list); setErr(null); } else setErr(r.error);
+      })}>🎞 {t("live.admin.recordings")}</Button>
+      {err && <p role="alert" className="text-sm font-semibold text-accent-700">{t(err)}</p>}
+      {list && (list.length ? (
+        <ul className="space-y-1 text-sm">
+          {list.map((r) => (
+            <li key={r.id}>
+              {r.url ? <a href={r.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-primary-700 hover:underline">{new Date(r.createdAt).toLocaleString()} ↓</a> : new Date(r.createdAt).toLocaleString()}
+            </li>
+          ))}
+        </ul>
+      ) : <p className="text-sm text-neutral-500">{t("live.admin.noRecordings")}</p>)}
     </div>
   );
 }

@@ -1,8 +1,9 @@
 import { toBanglaDigits } from "@rupshi/shared";
 import { getT } from "@/lib/i18n-server";
 import { createClient } from "@/lib/supabase/server";
-import { Badge, Card } from "@/components/ui";
-import { LiveForm, LiveRowActions, type LiveRow } from "./LiveForms";
+import { Badge, ButtonLink, Card } from "@/components/ui";
+import { hmsConfigured } from "@/lib/live/hms";
+import { LiveForm, LiveRowActions, RecordingsButton, type LiveRow } from "./LiveForms";
 
 export const metadata = { title: "Live classes" };
 
@@ -22,6 +23,7 @@ export default async function AdminLivePage() {
         <h1 className="text-2xl font-bold text-neutral-900 sm:text-3xl">{t("live.admin.pageTitle")}</h1>
         <p className="mt-1 text-sm text-neutral-600">{t("live.admin.intro")}</p>
       </div>
+      {!hmsConfigured() && <Card className="border border-accent-200 bg-accent-50 text-sm font-semibold text-accent-700">{t("live.admin.noService")}</Card>}
       <Card className="space-y-3">
         <h2 className="text-lg font-bold text-neutral-900">{t("live.admin.new")}</h2>
         <LiveForm />
@@ -33,10 +35,13 @@ export default async function AdminLivePage() {
               <div className="flex flex-wrap items-center gap-2">
                 <Badge tone={r.kind === "live" ? "green" : "amber"}>{kindLabel(r.kind)}</Badge>
                 <span className="text-xs text-neutral-500">{r.class_id ? t("live.forClass", { n: num(r.class_id) }) : t("live.allClasses")}</span>
-                {!r.stream_url && <Badge tone="red">{t("live.admin.noLink")}</Badge>}
               </div>
               <h2 className="font-bold text-neutral-900">{r.title}</h2>
               <p className="text-sm text-neutral-600">{dateFmt.format(new Date(r.starts_at))} · {t("live.minutes", { n: num(r.duration_minutes) })}</p>
+              <div className="flex flex-wrap gap-2">
+                <ButtonLink href={`/live/watch/${r.id}`}>{t("live.room.teach")}</ButtonLink>
+              </div>
+              {r.hms_room_id && <RecordingsButton id={r.id} />}
               <LiveRowActions row={r} />
             </Card>
           </li>

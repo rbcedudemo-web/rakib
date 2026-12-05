@@ -9,7 +9,7 @@ interface Row { id: string; kind: Kind; class_id: number | null; title: string; 
 /** Minutes before the start when the "join" button opens. */
 export const JOIN_EARLY_MINUTES = 15;
 
-/** Live class or SSC/HSC prep schedule. Students see their own class; the link opens only with the package. */
+/** Live class or SSC/HSC prep schedule: today first, then the coming days. Students see their own class; joining needs the package. */
 export async function LiveSchedule({ section }: { section: "live" | "prep" }) {
   const { t, locale } = await getT();
   const num = (n: number) => (locale === "bn" ? toBanglaDigits(n) : String(n));
@@ -37,7 +37,8 @@ export async function LiveSchedule({ section }: { section: "live" | "prep" }) {
       .from("live_classes")
       .select("id, kind, class_id, title, starts_at, duration_minutes")
       .in("kind", kinds)
-      .gte("starts_at", new Date(now - 7 * 86400_000).toISOString())
+      .gte("starts_at", new Date(now - 12 * 3600_000).toISOString())
+      .lte("starts_at", new Date(now + 8 * 86400_000).toISOString())
       .order("starts_at")
       .limit(60),
     isStudent ? supabase.rpc("my_packages") : Promise.resolve({ data: null }),
@@ -51,8 +52,10 @@ export async function LiveSchedule({ section }: { section: "live" | "prep" }) {
     timeZone: "Asia/Dhaka", weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit",
   });
   const end = (r: Row) => new Date(r.starts_at).getTime() + r.duration_minutes * 60_000;
-  const upcoming = rows.filter((r) => end(r) >= now);
-  const past = rows.filter((r) => end(r) < now).reverse();
+  const dhakaDay = (ms: number) => new Date(ms + 6 * 3600_000).toISOString().slice(0, 10);
+  const today = dhakaDay(now);
+  const todays = rows.filter((r) => dhakaDay(new Date(r.starts_at).getTime()) === today);
+  const later = rows.filter((r) => dhakaDay(new Date(r.starts_at).getTime()) > today);
   const anyLocked = isStudent && kinds.some((k) => !packages[k]);
 
   const card = (r: Row) => {
@@ -60,6 +63,8 @@ export async function LiveSchedule({ section }: { section: "live" | "prep" }) {
     const running = now >= start && now <= end(r);
     const open = now >= start - JOIN_EARLY_MINUTES * 60_000;
     const ended = now > end(r);
+    // students may still enter for 30 minutes after the planned end (the class may run over)
+    const closed = now > end(r) + 30 * 60_000;
     return (
       <li key={r.id}>
         <Card className="flex flex-wrap items-center justify-between gap-3">
@@ -74,9 +79,9 @@ export async function LiveSchedule({ section }: { section: "live" | "prep" }) {
             <p className="text-sm text-neutral-600">{dateFmt.format(new Date(r.starts_at))} · {t("live.minutes", { n: num(r.duration_minutes) })}</p>
           </div>
           {allowed(r.kind) ? (
-            open ? (
+            closed && !staff ? null : open || staff ? (
               <ButtonLink href={`/live/watch/${r.id}`} variant={ended ? "secondary" : "primary"}>
-                {ended ? t("live.recording") : t("live.join")}
+                {staff ? t("live.room.teach") : t("live.join")}
               </ButtonLink>
             ) : (
               <span className="text-sm text-neutral-500">{t("live.opensBefore", { n: num(JOIN_EARLY_MINUTES) })}</span>
@@ -101,13 +106,13 @@ export async function LiveSchedule({ section }: { section: "live" | "prep" }) {
         </Card>
       )}
       <section className="space-y-3">
-        <h2 className="text-lg font-bold text-neutral-900">{t("live.upcoming")}</h2>
-        {upcoming.length ? <ul className="space-y-3">{upcoming.map(card)}</ul> : <p className="text-neutral-500">{t("live.none")}</p>}
+        <h2 className="text-lg font-bold text-neutral-900">{t("live.today")}</h2>
+        {todays.length ? <ul className="space-y-3">{todays.map(card)}</ul> : <p className="text-neutral-500">{t("live.noneToday")}</p>}
       </section>
-      {past.length > 0 && (
+      {later.length > 0 && (
         <section className="space-y-3">
-          <h2 className="text-lg font-bold text-neutral-900">{t("live.past")}</h2>
-          <ul className="space-y-3">{past.map(card)}</ul>
+          <h2 className="text-lg font-bold text-neutral-900">{t("live.upcoming")}</h2>
+          <ul className="space-y-3">{later.map(card)}</ul>
         </section>
       )}
     </main>

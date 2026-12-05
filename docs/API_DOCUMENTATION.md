@@ -80,10 +80,16 @@ Server actions: `loginAction` (`apps/web/src/app/login/actions.ts`), `demoBuy`, 
 `setNoticeActive`, `deleteNotice` (admin notices), `decideClassRequest` (admin class requests).
 
 ## Live classes (D9)
-RPC: `live_stream(id)` (link for staff or a student of that class with the package; hints
-`live.error.notFound`, `live.error.locked`), `live_admin_list()` (admin), `live_allowed(kind, class)`.
-`live_classes.stream_url` is not readable by `anon`/`authenticated` (column grants).
-Server actions: `saveLiveClass`, `deleteLiveClass` (`apps/web/src/app/admin/(panel)/live/actions.ts`).
+Video rooms are 100ms (free tier for the demo). Env: `HMS_APP_ACCESS_KEY`, `HMS_APP_SECRET` (server only).
+RPC: `live_join(id)` returns room id, 100ms role (`teacher` for staff, `student`), name and watermark text;
+students only from 15 min before the start to 30 min after the end, with the package for that class
+(hints `live.error.notFound`, `live.error.locked`, `live.error.notOpen`, `live.error.ended`).
+`live_admin_list()` (admin), `live_allowed(kind, class)`.
+`live_classes.hms_room_id` is not readable by `anon`/`authenticated` (column grants).
+Server: `joinLive(id)` (`apps/web/src/lib/live/actions.ts`) signs a 100ms app token; the room and the
+100ms template (roles teacher / speaker / student, auto recording) are made on first use
+(`apps/web/src/lib/live/hms.ts`, template id kept in `settings.hms_template_id`).
+Admin actions: `saveLiveClass`, `deleteLiveClass`, `liveRecordings` (100ms recording download links, admin only).
 
 ## Planned
 Android app (PR #7) last.
