@@ -33,6 +33,7 @@ export interface Profile {
   group_code: Group | null;
   version: Version | null;
   avatar_url: string | null;
+  school_name?: string | null;
   is_active: boolean;
   enrolled_at: string | null;
 }

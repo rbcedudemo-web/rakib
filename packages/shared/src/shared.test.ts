@@ -42,6 +42,7 @@ describe("i18n", () => {
 });
 
 describe("navigation", () => {
+  // 2 Dec: Notice moved out of the menu to a bell icon with a popup.
   it("keeps the approved header order", () => {
     expect(MAIN_MENU.map((m) => m.key)).toEqual([
       "nav.home",
@@ -49,7 +50,6 @@ describe("navigation", () => {
       "nav.reports",
       "nav.community",
       "nav.terms",
-      "nav.notice",
       "nav.contact",
     ]);
   });

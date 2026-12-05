@@ -1,5 +1,14 @@
 # Test Report
 
+## 5 Dec 2026 — D8 Login, packages, notices, class change
+| Check | Result |
+| --- | --- |
+| Account database tests (`supabase/tests/account_test.sql`) | 28 / 28 passed: devices limited to self/admin and not writable by the browser; session check (ok / device / blocked); exams and AI Tutor refused without the package and opened by the demo payment; class change upward only, one pending request, warnings then 7-day block that also signs out devices; only admins decide; approval moves the student and ends old packages |
+| Earlier database tests | RLS, exam, marking, AI: all passed (older tests run with `subjects_paid=false`) |
+| Unit tests | shared 84 / 84, web 10 / 10 (login id parsing, password rule, device label, device decision) |
+| Typecheck, production build | Passed |
+| Login against the real Supabase project | Not run here (no access to supabase.co); Rakib tests on app.durshikkhon.com |
+
 ## 30 Nov 2026 — D6 AI Tutor + AI marking
 | Check | Result |
 | --- | --- |

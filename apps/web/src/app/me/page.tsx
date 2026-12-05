@@ -15,7 +15,6 @@ export default async function StudentHome() {
   const { t, locale } = await getT();
   const num = (n: number | string) => (locale === "bn" ? toBanglaDigits(n) : String(n));
   const supabase = await createClient();
-  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Dhaka" });
 
   const subjectsQuery = supabase
     .from("subjects")
@@ -24,13 +23,13 @@ export default async function StudentHome() {
     .eq("version", profile.version!)
     .eq("is_active", true)
     .order("sort");
-  const [{ data: subjects }, { data: lessons }, { data: progress }, { data: subs }, { data: live }] = await Promise.all([
+  const [{ data: subjects }, { data: lessons }, { data: progress }, { data: pk }, { data: live }] = await Promise.all([
     profile.group_code
       ? subjectsQuery.or(`group_code.is.null,group_code.eq.${profile.group_code}`)
       : subjectsQuery.is("group_code", null),
     supabase.from("lessons").select("id, subject_id"), // RLS: only this student's published lessons
     supabase.from("lesson_progress").select("lesson_id, completed_at"),
-    supabase.from("subscriptions").select("service, starts_on, ends_on"),
+    supabase.rpc("my_packages"),
     supabase
       .from("live_classes")
       .select("kind, title, starts_at, class_id")
@@ -42,7 +41,10 @@ export default async function StudentHome() {
   const lessonsBySubject = new Map<string, string[]>();
   for (const l of lessons ?? []) lessonsBySubject.set(l.subject_id, [...(lessonsBySubject.get(l.subject_id) ?? []), l.id]);
   const completed = new Set((progress ?? []).filter((p) => p.completed_at).map((p) => p.lesson_id));
-  const isMember = (s: Service) => (subs ?? []).some((x) => x.service === s && x.starts_on <= today && x.ends_on >= today);
+  const packages = (pk ?? {}) as Partial<Record<Service | "subjects", string | null>> & { subjects_paid?: boolean };
+  const isMember = (s: Service) => !!packages[s];
+  const subjectsOpen = packages.subjects_paid === false || !!packages.subjects;
+  const dateFmt = new Intl.DateTimeFormat(locale === "bn" ? "bn-BD" : "en-GB", { day: "numeric", month: "long", timeZone: "Asia/Dhaka" });
   const nextOf = (s: Service) =>
     (live ?? []).find((x) => x.kind === s && (x.class_id === null || x.class_id === profile.class_id));
 
@@ -74,7 +76,7 @@ export default async function StudentHome() {
         )}
       </div>
 
-      <section className="mt-6 grid gap-3 sm:grid-cols-2">
+      <section className="mt-6 grid gap-3 sm:grid-cols-2" aria-label={t("home.cards")}>
         {liveButtons.map(({ service, label }) => {
           const member = isMember(service);
           const next = nextOf(service);
@@ -107,8 +109,38 @@ export default async function StudentHome() {
           );
         })}
       </section>
+      {/* আমার দূরশিক্ষণ and আমার স্কুল always sit side by side (Rakib, 5 Dec). */}
+      <section className="mt-3 grid gap-3 sm:grid-cols-2" aria-label={t("home.cards")}>
+        <a href="#subjects" className="flex items-center gap-4 rounded-card border border-primary-100 bg-white p-4 transition-colors hover:border-primary-500">
+          <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary-600 text-xl text-white">📚</span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold text-neutral-900">{t("home.rbcSubjects")}</span>
+            <span className="block text-sm text-neutral-600">
+              {subjectsOpen
+                ? packages.subjects ? t("home.subjectsOpenUntil", { date: dateFmt.format(new Date(`${packages.subjects}T12:00:00+06:00`)) }) : t("home.subjectsFree")
+                : t("home.subjectsLocked")}
+            </span>
+          </span>
+          {subjectsOpen ? <Badge tone="green">{t("home.open")}</Badge> : <Badge tone="gray">{t("home.freeVideos")}</Badge>}
+        </a>
+        <Link href="/me/settings#school" className="flex items-center gap-4 rounded-card border border-neutral-200 bg-neutral-100 p-4">
+          <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-neutral-200 text-xl text-neutral-500">🏫</span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold text-neutral-900">{t("home.lms")}</span>
+            <span className="block truncate text-sm text-neutral-600">{profile.school_name || t("home.lmsNoSchool")}</span>
+          </span>
+          <Badge tone="amber">{t("home.lmsUnregistered")}</Badge>
+        </Link>
+      </section>
 
-      <h2 className="mb-3 mt-8 text-xl font-bold text-neutral-900">{t("student.subjects")}</h2>
+      {!subjectsOpen && (
+        <Card className="mt-4 flex flex-wrap items-center justify-between gap-3 border border-highlight-500/40 bg-highlight-100/60">
+          <p className="text-sm text-[#5c3f00]">{t("home.packageNote", { price: num(Number((pk as { subjects_price?: number } | null)?.subjects_price ?? 200)) })}</p>
+          <Link href="/me/subscription" className="rounded-[10px] bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700">{t("home.getPackage")}</Link>
+        </Card>
+      )}
+
+      <h2 id="subjects" className="mb-3 mt-8 scroll-mt-24 text-xl font-bold text-neutral-900">{t("home.rbcSubjects")}</h2>
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {(subjects ?? []).map((s) => {
           const ids = lessonsBySubject.get(s.id) ?? [];

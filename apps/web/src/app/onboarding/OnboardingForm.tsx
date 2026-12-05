@@ -93,6 +93,13 @@ export function OnboardingForm({ defaultName }: { defaultName?: string }) {
         </div>
       </Field>
 
+      <label className="block">
+        <span className="mb-2 block text-sm font-semibold text-neutral-700">{t("onboard.school")}</span>
+        <input name="school" maxLength={150} autoComplete="organization" placeholder={t("settings.schoolPlaceholder")}
+          className="h-12 w-full rounded-[10px] border border-neutral-300 px-4 text-base focus:border-primary-500" />
+        <span className="mt-1 block text-xs text-neutral-500">{t("settings.schoolNote")}</span>
+      </label>
+
       {e.form && <p role="alert" className="text-sm font-semibold text-accent-700">{t(e.form)}</p>}
       <p className="text-sm text-neutral-500">{t("onboard.note")}</p>
       <Button type="submit" size="lg" className="w-full" disabled={pending}>

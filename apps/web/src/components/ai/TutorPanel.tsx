@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toBanglaDigits, TUTOR_MAX_QUESTION, type MessageKey } from "@rupshi/shared";
 import { useT } from "@/lib/i18n-client";
@@ -61,6 +62,9 @@ export function TutorPanel({ lessonId, lessonTitle, initial, used: usedAtStart, 
 
   return (
     <div className="space-y-3">
+      <p className="rounded-[10px] border border-primary-200 bg-primary-50 px-3 py-2 text-xs font-semibold text-primary-800" role="note">
+        <span aria-hidden="true">🤖 </span>{t("tutor.aiLabel")}
+      </p>
       <p className="text-sm text-neutral-600">{t("tutor.intro", { title: lessonTitle })}</p>
 
       <div ref={listRef} className="max-h-[26rem] space-y-2 overflow-y-auto pr-1" aria-live="polite">
@@ -96,7 +100,14 @@ export function TutorPanel({ lessonId, lessonTitle, initial, used: usedAtStart, 
         )}
       </div>
 
-      {error && <p role="alert" className="rounded-[10px] bg-accent-100 px-3 py-2 text-sm text-accent-700">{t(error)}</p>}
+      {error && (
+        <p role="alert" className="rounded-[10px] bg-accent-100 px-3 py-2 text-sm text-accent-700">
+          {t(error)}
+          {error === "tutor.error.noPackage" && (
+            <> <Link href="/me/subscription" className="font-semibold underline">{t("home.getPackage")}</Link></>
+          )}
+        </p>
+      )}
 
       <form onSubmit={(e) => { e.preventDefault(); send(text); }} className="space-y-2">
         <label htmlFor="tutor-q" className="sr-only">{t("tutor.ask")}</label>

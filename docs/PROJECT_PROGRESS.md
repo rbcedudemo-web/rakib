@@ -1,5 +1,25 @@
 # Project Progress
 
+## 5 Dec 2026 — D8 Password login, home cards, notices, class change
+Done
+- Login with mobile number or email + password (Rakib, 2 Dec). New account or forgotten password:
+  6-digit code (demo 123456) then a new password. Admin login unchanged.
+- At most 2 devices per student (setting `max_devices`). A 3rd login lists the 2 devices and lets the
+  student sign out the oldest; the signed-out device is sent to the login page on its next click.
+- Student home: 4 cards (Live, SSC/HSC prep, "আমার দূরশিক্ষণ", "আমার স্কুল" shown as
+  unregistered). Videos and notes stay free; exams and AI Tutor need the "আমার দূরশিক্ষণ" package
+  (setting `subjects_paid`, ৳200 default). Demo payment page `/me/subscription` (no real money).
+- Settings page `/me/settings`: school/college, class change request, devices, change password.
+- Class change: upward only, admin approves (`/admin/class-requests`); a lower class gives a
+  warning, the 3rd try pauses the account for 7 days. Approval ends the old class's packages.
+- Notices: 🔔 bell in the header pops up a new notice once; `/notice` lists them; admin writes,
+  hides and deletes them at `/admin/notices`.
+- "এটি AI, মানুষ নয়" label on the AI Tutor (Anthropic guidance for services used by minors).
+- Onboarding asks for the school/college (optional).
+
+Pending
+- Rakib runs `d8-login-update.sql` in Supabase, then tests on app.durshikkhon.com.
+
 ## 30 Nov 2026 — D6 AI Tutor and AI marking of written answers
 Done
 - AI Tutor on every lesson page (replaces "coming soon"). Answers only about that lesson: Claude

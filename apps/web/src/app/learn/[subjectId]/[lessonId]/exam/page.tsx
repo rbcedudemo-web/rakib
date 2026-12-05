@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { isUuid, toBanglaDigits } from "@rupshi/shared";
 import { createClient, getSession, homePathFor } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n-server";
-import { Card } from "@/components/ui";
+import { ButtonLink, Card } from "@/components/ui";
 import { examSize, scoreText, type ExamAttemptView, type ExamStatus } from "@/lib/exam";
 import { ExamRunner } from "./ExamRunner";
 import { StartExam } from "./StartExam";
@@ -63,7 +63,12 @@ export default async function ExamPage({ params }: { params: Promise<{ subjectId
   const size = examSize(status);
   const left = Math.max(0, status.attempts_limit - status.attempts_used);
   const dateFmt = new Intl.DateTimeFormat(locale === "bn" ? "bn-BD" : "en-GB", { day: "numeric", month: "long", timeZone: "Asia/Dhaka" });
-  const { data: maxPhotos } = await supabase.from("settings").select("value").eq("key", "max_answer_images").maybeSingle();
+  const [{ data: maxPhotos }, { data: pk }] = await Promise.all([
+    supabase.from("settings").select("value").eq("key", "max_answer_images").maybeSingle(),
+    supabase.rpc("my_packages"),
+  ]);
+  const packages = (pk ?? {}) as { subjects_paid?: boolean; subjects?: string | null; subjects_price?: number };
+  const locked = !!packages.subjects_paid && !packages.subjects;
 
   return (
     <main className="page max-w-3xl space-y-5 py-6">
@@ -92,7 +97,14 @@ export default async function ExamPage({ params }: { params: Promise<{ subjectId
                 ? t("exam.attemptsLeft", { n: num(left), limit: num(status.attempts_limit) })
                 : t("exam.noAttempts", { limit: num(status.attempts_limit) })}
             </p>
-            <StartExam lessonId={lessonId} resultBase={`${lessonHref}/exam`} studentId={profile.id} disabled={left === 0} />
+            {locked ? (
+              <div className="space-y-2 rounded-[10px] bg-highlight-100 p-3 text-sm text-[#7a5300]">
+                <p className="font-semibold">🔒 {t("exam.error.noPackage")}</p>
+                <ButtonLink href="/me/subscription">{t("home.getPackage")}</ButtonLink>
+              </div>
+            ) : (
+              <StartExam lessonId={lessonId} resultBase={`${lessonHref}/exam`} studentId={profile.id} disabled={left === 0} />
+            )}
           </>
         )}
       </Card>

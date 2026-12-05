@@ -18,6 +18,7 @@ export default async function AdminHome() {
     count(supabase.from("lessons").select("id", head)),
     supabase.rpc("marking_pending_count").then((r) => Number(r.data ?? 0)),
   ]);
+  const classWaiting = await supabase.rpc("class_requests_pending_count").then((r) => Number(r.data ?? 0));
   const stats: { key: MessageKey; value: number }[] = [
     { key: "admin.stat.students", value: students },
     { key: "admin.stat.teachers", value: teachers },
@@ -45,6 +46,17 @@ export default async function AdminHome() {
             {waiting > 0 && <Badge tone="amber">{t("teacher.waiting", { n: locale === "bn" ? toBanglaDigits(waiting) : waiting })}</Badge>}
           </div>
           <p className="mt-1 text-sm text-neutral-600">{t("teacher.reviewNote")}</p>
+        </Link>
+        <Link href="/admin/class-requests" className="rounded-card border border-neutral-200 bg-white p-5 shadow-sm transition-colors hover:border-primary-600">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-lg font-semibold text-neutral-900">{t("classReq.title")}</span>
+            {classWaiting > 0 && <Badge tone="amber">{t("teacher.waiting", { n: locale === "bn" ? toBanglaDigits(classWaiting) : classWaiting })}</Badge>}
+          </div>
+          <p className="mt-1 text-sm text-neutral-600">{t("classReq.intro")}</p>
+        </Link>
+        <Link href="/admin/notices" className="rounded-card border border-neutral-200 bg-white p-5 shadow-sm transition-colors hover:border-primary-600">
+          <span className="text-lg font-semibold text-neutral-900">{t("notice.admin.title")}</span>
+          <p className="mt-1 text-sm text-neutral-600">{t("notice.admin.note")}</p>
         </Link>
         <Link href="/admin/results" className="rounded-card border border-neutral-200 bg-white p-5 shadow-sm transition-colors hover:border-primary-600">
           <span className="text-lg font-semibold text-neutral-900">{t("results.title")}</span>

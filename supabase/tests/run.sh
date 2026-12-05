@@ -20,6 +20,8 @@ $ADMIN -f supabase/tests/00_local_stubs.sql
 for f in supabase/migrations/*.sql; do echo "migrate: $f"; $ADMIN -f "$f"; done
 $ADMIN -f supabase/seed.sql
 $ADMIN -f supabase/seed.sql
+# Earlier tests were written before the package lock (account_test.sql switches it on).
+$ADMIN -c "update public.settings set value = 'false' where key = 'subjects_paid'"
 psql -v ON_ERROR_STOP=1 -q -h 127.0.0.1 -p "$PORT" -U postgres -d postgres -f supabase/tests/rls_test.sql 2>&1 \
   | grep -E 'NOTICE|ERROR|FAIL|PASSED' | sed -E 's/^psql:[^ ]+ //'
 psql -v ON_ERROR_STOP=1 -q -h 127.0.0.1 -p "$PORT" -U postgres -d postgres -f supabase/tests/exam_test.sql 2>&1 \
@@ -27,4 +29,6 @@ psql -v ON_ERROR_STOP=1 -q -h 127.0.0.1 -p "$PORT" -U postgres -d postgres -f su
 psql -v ON_ERROR_STOP=1 -q -h 127.0.0.1 -p "$PORT" -U postgres -d postgres -f supabase/tests/marking_test.sql 2>&1 \
   | grep -E 'NOTICE|ERROR|FAIL|PASSED' | sed -E 's/^psql:[^ ]+ //'
 psql -v ON_ERROR_STOP=1 -q -h 127.0.0.1 -p "$PORT" -U postgres -d postgres -f supabase/tests/ai_test.sql 2>&1 \
+  | grep -E 'NOTICE|ERROR|FAIL|PASSED' | sed -E 's/^psql:[^ ]+ //'
+psql -v ON_ERROR_STOP=1 -q -h 127.0.0.1 -p "$PORT" -U postgres -d postgres -f supabase/tests/account_test.sql 2>&1 \
   | grep -E 'NOTICE|ERROR|FAIL|PASSED' | sed -E 's/^psql:[^ ]+ //'

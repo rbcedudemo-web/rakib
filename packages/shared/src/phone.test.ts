@@ -32,3 +32,25 @@ describe("normalizeBdPhone", () => {
     expect(isOtpShape("12a456")).toBe(false);
   });
 });
+
+import { deviceLabel, parseLoginId, passwordProblem } from "./phone";
+
+describe("login id and password", () => {
+  it("reads a mobile number or an email", () => {
+    expect(parseLoginId("01712-345678")).toEqual({ kind: "phone", value: "8801712345678" });
+    expect(parseLoginId(" Rakib@Example.com ")).toEqual({ kind: "email", value: "rakib@example.com" });
+    expect(parseLoginId("rakib@")).toBeNull();
+    expect(parseLoginId("12345")).toBeNull();
+  });
+  it("checks the password", () => {
+    expect(passwordProblem("abc12")).toBe("short");
+    expect(passwordProblem("abcdefgh")).toBe("weak");
+    expect(passwordProblem("পাসওয়ার্ড১২৩")).toBeNull();
+    expect(passwordProblem("abcd1234", "abcd1235")).toBe("mismatch");
+    expect(passwordProblem("abcd1234", "abcd1234")).toBeNull();
+  });
+  it("names the device", () => {
+    expect(deviceLabel("Mozilla/5.0 (Linux; Android 14) AppleWebKit Chrome/120 Mobile Safari/537")).toBe("Android · Chrome");
+    expect(deviceLabel("")).toBe("Device");
+  });
+});

@@ -13,6 +13,7 @@ export async function onboardAction(_prev: OnboardState, form: FormData): Promis
   const classId = Number(form.get("class"));
   const group = String(form.get("group") ?? "");
   const version = String(form.get("version") ?? "");
+  const school = String(form.get("school") ?? "").trim().slice(0, 150);
 
   const errors: OnboardState["errors"] = {};
   if (!name || name.length > 100) errors.name = "onboard.error.name";
@@ -35,6 +36,13 @@ export async function onboardAction(_prev: OnboardState, form: FormData): Promis
     if (!error.message.includes("already enrolled")) {
       console.error("enroll_student failed", error);
       return { errors: { form: "login.error.server" } };
+    }
+  }
+  if (school) {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) {
+      const { error: schoolError } = await supabase.from("profiles").update({ school_name: school }).eq("id", user.id);
+      if (schoolError) console.error("save school failed", schoolError);
     }
   }
   redirect("/me");
