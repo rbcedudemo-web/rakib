@@ -1941,7 +1941,7 @@ grant execute on function public.marking_queue(text, uuid, integer) to authentic
 --   user_devices              the devices a student is signed in on (max 2)
 --   session_check(device)     every page: is this device still allowed, is the
 --                             student blocked? ('ok' | 'device' | 'blocked')
---   subject_passes            "RBC আমার বিষয়" package: exams + AI Tutor for one
+--   subject_passes            "আমার দূরশিক্ষণ" package: exams + AI Tutor for one
 --                             class (videos and notes stay free)
 --   demo_buy(kind)            UI-only payment: switches a package on for 30 days
 --   my_packages()             what the student has, for the home cards

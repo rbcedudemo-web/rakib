@@ -108,6 +108,9 @@ export default async function StudentHome() {
             </Link>
           );
         })}
+      </section>
+      {/* আমার দূরশিক্ষণ and আমার স্কুল always sit side by side (Rakib, 5 Dec). */}
+      <section className="mt-3 grid gap-3 sm:grid-cols-2" aria-label={t("home.cards")}>
         <a href="#subjects" className="flex items-center gap-4 rounded-card border border-primary-100 bg-white p-4 transition-colors hover:border-primary-500">
           <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary-600 text-xl text-white">📚</span>
           <span className="min-w-0 flex-1">
