@@ -9,6 +9,7 @@ import { cn } from "@/lib/cn";
 const LIVE: { key: MessageKey; href: string }[] = [
   { key: "admin.nav.dashboard", href: "/admin" },
   { key: "admin.nav.lessons", href: "/admin/lessons" },
+  { key: "admin.nav.live", href: "/admin/live" },
   { key: "admin.nav.marking", href: "/admin/marking" },
   { key: "admin.nav.results", href: "/admin/results" },
   { key: "admin.nav.tutor", href: "/admin/tutor" },

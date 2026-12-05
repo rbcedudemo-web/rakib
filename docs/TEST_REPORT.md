@@ -1,5 +1,14 @@
 # Test Report
 
+## 5 Dec 2026 — D9 Live classes
+| Check | Result |
+| --- | --- |
+| Live database tests (`supabase/tests/live_test.sql`) | 23 / 23 passed: teachers see the whole schedule with names and their own classes marked; a teacher hosts only their own or unassigned classes; students cannot open the teachers' schedule; visitors and students see the schedule but not the room; visitors cannot join; no package, wrong package or other class is refused; a student enters 15 minutes early as `student` with a watermark; tomorrow's class is not open; a finished class cannot be opened (no recordings); staff join any time as `teacher`; students cannot add classes or list rooms; admin lists, adds, edits, deletes |
+| LiveKit unit tests (`apps/web/src/lib/live/livekit.test.ts`) | Passed: room name per class, teacher/student identity, student token cannot publish, teacher token is room admin, mic gives microphone only |
+| Real LiveKit room | Not testable from the build machine; Rakib tests with a laptop and a phone |
+| Earlier database tests | RLS, exam, marking, AI, account: all passed |
+| Typecheck, unit tests, production build | Passed |
+
 ## 5 Dec 2026 — D8 Login, packages, notices, class change
 | Check | Result |
 | --- | --- |

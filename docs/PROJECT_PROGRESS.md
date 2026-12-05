@@ -1,5 +1,21 @@
 # Project Progress
 
+## 5 Dec 2026 — D9 Live classes and SSC/HSC preparation
+Done
+- `/live` and `/live/prep`: today's classes, then the coming days, for the student's own class
+  (visitors see all); join button 15 minutes before the start. No recordings for students (Rakib).
+- `/live/watch/[id]`: Zoom/Meet-style class room on LiveKit Cloud free plan (100ms and Daily needed a credit card). Teacher: camera, mic, screen share, end
+  class, raised hands, give/take the microphone. Students: chat, raise hand, speak when given the mic.
+  Student ID drifts over the video as a watermark; picture-in-picture and right-click are off.
+  Screen recording cannot be blocked in a web browser; the Android app will block it (FLAG_SECURE).
+- Admin `/admin/live`: add, edit, delete classes (type, class or all, name, Dhaka time, minutes),
+  "teach the class" link. Recording for RBC is off for now (not needed for the demo).
+- Admin picks the teacher of each class. Teachers' portal `/teacher/live`: "my live classes" with
+  "teach the class", and the full schedule of every teacher (today + 7 days), updated from admin.
+  A teacher hosts only their own classes (or classes with no teacher yet).
+- The room id is hidden from the browser (column grants) and given only through `live_join()`.
+- Admin subjects page: add, rename, delete (no lessons), reorder; classes 6–12 in admin pages.
+
 ## 5 Dec 2026 — D8 Password login, home cards, notices, class change
 Done
 - Login with mobile number or email + password (Rakib, 2 Dec). New account or forgotten password:
