@@ -19,30 +19,23 @@ export default async function TeacherLivePage() {
   const num = (n: number) => (locale === "bn" ? toBanglaDigits(n) : String(n));
   const supabase = await createClient();
   const { data } = await supabase.rpc("live_staff_schedule");
-  const rows = (data ?? []) as Row[];
+  const all = (data ?? []) as Row[];
   const now = Date.now();
   const end = (r: Row) => new Date(r.starts_at).getTime() + r.duration_minutes * 60_000;
   const dayFmt = new Intl.DateTimeFormat(locale === "bn" ? "bn-BD" : "en-GB", { timeZone: "Asia/Dhaka", weekday: "long", day: "numeric", month: "long" });
   const timeFmt = new Intl.DateTimeFormat(locale === "bn" ? "bn-BD" : "en-GB", { timeZone: "Asia/Dhaka", hour: "numeric", minute: "2-digit" });
   const kindLabel = (k: string) => t(k === "live" ? "nav.live.classes" : k === "ssc_prep" ? "live.kind.ssc" : "live.kind.hsc");
-  const mine = rows.filter((r) => r.mine && end(r) >= now);
-
-  const days = new Map<string, Row[]>();
-  for (const r of rows) {
-    const d = dayFmt.format(new Date(r.starts_at));
-    days.set(d, [...(days.get(d) ?? []), r]);
-  }
-
-  return (
-    <main className="page max-w-4xl space-y-6 py-8">
-      <div>
-        <Link href="/teacher" className="text-sm font-semibold text-primary-700 hover:underline">← {t("teacher.title")}</Link>
-        <h1 className="mt-1 text-2xl font-bold text-neutral-900 sm:text-3xl">{t("teacher.live.title")}</h1>
-        <p className="mt-1 text-neutral-600">{t("teacher.live.intro")}</p>
-      </div>
-
+  const part = (rows: Row[]) => {
+    const mine = rows.filter((r) => r.mine && end(r) >= now);
+    const days = new Map<string, Row[]>();
+    for (const r of rows) {
+      const d = dayFmt.format(new Date(r.starts_at));
+      days.set(d, [...(days.get(d) ?? []), r]);
+    }
+    return (
+      <>
       <section className="space-y-3">
-        <h2 className="text-lg font-bold text-neutral-900">{t("teacher.live.mine")}</h2>
+        <h3 className="text-base font-bold text-neutral-900">{t("teacher.live.mine")}</h3>
         {mine.length === 0 ? <Card>{t("teacher.live.noneMine")}</Card> : (
           <ul className="space-y-3">
             {mine.map((r) => {
@@ -69,7 +62,7 @@ export default async function TeacherLivePage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-lg font-bold text-neutral-900">{t("teacher.live.all")}</h2>
+        <h3 className="text-base font-bold text-neutral-900">{t("teacher.live.all")}</h3>
         {rows.length === 0 && <Card>{t("teacher.live.none")}</Card>}
         {[...days.entries()].map(([day, list]) => (
           <Card key={day} className="space-y-2">
@@ -93,6 +86,31 @@ export default async function TeacherLivePage() {
             </div>
           </Card>
         ))}
+      </section>
+      </>
+    );
+  };
+  const regular = all.filter((r) => r.kind === "live");
+  const prep = all.filter((r) => r.kind !== "live");
+
+  return (
+    <main className="page max-w-4xl space-y-6 py-8">
+      <div>
+        <Link href="/teacher" className="text-sm font-semibold text-primary-700 hover:underline">← {t("teacher.title")}</Link>
+        <h1 className="mt-1 text-2xl font-bold text-neutral-900 sm:text-3xl">{t("teacher.live.title")}</h1>
+        <p className="mt-1 text-neutral-600">{t("teacher.live.intro")}</p>
+        <nav className="mt-3 flex flex-wrap gap-2 text-sm font-semibold">
+          <a href="#regular" className="rounded-full bg-primary-50 px-3 py-1 text-primary-700">{t("nav.live.classes")}</a>
+          <a href="#prep" className="rounded-full bg-highlight-100 px-3 py-1 text-[#7a5300]">{t("nav.live.prep")}</a>
+        </nav>
+      </div>
+      <section id="regular" className="space-y-4 rounded-card border border-primary-200 p-4">
+        <h2 className="text-xl font-bold text-primary-700">{t("nav.live.classes")}</h2>
+        {part(regular)}
+      </section>
+      <section id="prep" className="space-y-4 rounded-card border border-highlight-500/50 p-4">
+        <h2 className="text-xl font-bold text-[#7a5300]">{t("nav.live.prep")}</h2>
+        {part(prep)}
       </section>
     </main>
   );
