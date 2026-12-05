@@ -2,7 +2,7 @@ import { toBanglaDigits } from "@rupshi/shared";
 import { getT } from "@/lib/i18n-server";
 import { createClient } from "@/lib/supabase/server";
 import { Badge, ButtonLink, Card } from "@/components/ui";
-import { dailyConfigured } from "@/lib/live/daily";
+import { liveConfigured } from "@/lib/live/livekit";
 import { LiveForm, LiveRowActions, type LiveRow, type TeacherOption } from "./LiveForms";
 
 export const metadata = { title: "Live classes" };
@@ -27,7 +27,7 @@ export default async function AdminLivePage() {
         <h1 className="text-2xl font-bold text-neutral-900 sm:text-3xl">{t("live.admin.pageTitle")}</h1>
         <p className="mt-1 text-sm text-neutral-600">{t("live.admin.intro")}</p>
       </div>
-      {!dailyConfigured() && <Card className="border border-accent-200 bg-accent-50 text-sm font-semibold text-accent-700">{t("live.admin.noService")}</Card>}
+      {!liveConfigured() && <Card className="border border-accent-200 bg-accent-50 text-sm font-semibold text-accent-700">{t("live.admin.noService")}</Card>}
       <Card className="space-y-3">
         <h2 className="text-lg font-bold text-neutral-900">{t("live.admin.new")}</h2>
         <LiveForm teachers={teachers} />

@@ -80,18 +80,21 @@ Server actions: `loginAction` (`apps/web/src/app/login/actions.ts`), `demoBuy`, 
 `setNoticeActive`, `deleteNotice` (admin notices), `decideClassRequest` (admin class requests).
 
 ## Live classes (D9)
-Video rooms are Daily.co (free 10,000 participant-minutes a month, no card). Env: `DAILY_API_KEY` (server only).
+Video rooms are LiveKit Cloud (Build plan: free, no card; 5,000 minutes a month). Env (server only): `LIVEKIT_URL`,
+`LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`.
 RPC: `live_join(id)` returns room name, role (`teacher` for staff, `student`), name and watermark text;
 students only from 15 min before the start to 30 min after the end, with the package for that class
 (hints `live.error.notFound`, `live.error.locked`, `live.error.notOpen`, `live.error.ended`).
 `live_admin_list()` (admin, with teacher), `live_staff_schedule()` (staff: today + 7 days, teacher name,
 `mine`), `live_allowed(kind, class)`. A teacher may host only their own or unassigned classes (`live.error.notYourClass`).
 `live_classes.room_name` is not readable by `anon`/`authenticated` (column grants).
-Server: `joinLive(id)` (`apps/web/src/lib/live/actions.ts`) makes the private Daily room on first use
-(`live-<id>`, closes 1 h after the end) and a meeting token: teacher = owner with `canAdmin: participants`,
-students `canSend: false` until the teacher gives `audio` (`apps/web/src/lib/live/daily.ts`).
-Chat and "end class" go as Daily app messages; a raised hand is the participant's `userData.hand`.
-Admin actions: `saveLiveClass`, `deleteLiveClass`. No recordings (Daily cloud recording is paid).
+Server (`apps/web/src/lib/live/actions.ts`, `livekit.ts`): `joinLive(id)` returns a LiveKit access token for room
+`live-<id>` (LiveKit makes the room when the first person enters; token lasts until 1 h after the end).
+Identity `t-<user id>` (teacher: publish, `roomAdmin`) or `s-<user id>` (student: subscribe, chat data, own attributes,
+no publishing). Host-only actions, re-checked through `live_join`: `setMic(id, identity, on)` (student may publish
+the microphone only, hand put down), `dismissHand(id, identity)`, `endLive(id)` (deletes the room, everyone is put out).
+Chat is reliable data on topic `chat`; a raised hand is the participant attribute `hand = "1"`.
+Admin actions: `saveLiveClass`, `deleteLiveClass`. No recordings for now.
 
 ## Planned
 Android app (PR #7) last.

@@ -10,7 +10,7 @@ export const metadata = { title: "Live" };
 
 interface Info { id: string; kind: string; title: string; starts_at: string; duration_minutes: number }
 
-/** The live class room (Daily.co). The database checks the package and the time first. */
+/** The live class room (LiveKit). The database checks the package and the time first. */
 export default async function WatchPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!isUuid(id)) notFound();

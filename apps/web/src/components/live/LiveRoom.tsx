@@ -1,20 +1,22 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import type { DailyCall, DailyParticipant } from "@daily-co/daily-js";
+import { useEffect, useReducer, useRef, useState } from "react";
+import type { Participant, Room } from "livekit-client";
 import type { MessageKey } from "@rupshi/shared";
 import { useT } from "@/lib/i18n-client";
 import { Button, Card } from "@/components/ui";
-import { joinLive } from "@/lib/live/actions";
+import { dismissHand, endLive, joinLive, setMic } from "@/lib/live/actions";
 
 interface Chat { id: string; name: string; text: string; teacher: boolean }
-type AppMsg = { type: "chat"; text: string; name: string; teacher: boolean } | { type: "end" } | { type: "lower" };
 
-const isTeacher = (p?: DailyParticipant) => !!p?.owner;
-const handUp = (p?: DailyParticipant) => !!(p?.userData as { hand?: boolean } | undefined)?.hand;
-const canSpeak = (p?: DailyParticipant) => {
-  const c = p?.permissions?.canSend;
-  return c === true || (c instanceof Set && c.has("audio"));
+// Who is who is fixed by the server in the entry ticket: "t-…" teacher, "s-…" student.
+const isTeacher = (p?: Participant) => !!p?.identity.startsWith("t-");
+const handUp = (p?: Participant) => p?.attributes?.hand === "1";
+const canSpeak = (p?: Participant) => !!p?.permissions?.canPublish;
+type Source = "camera" | "microphone" | "screen_share";
+const track = (p: Participant | undefined, source: Source) => {
+  const pub = p?.getTrackPublication(source as never);
+  return pub && !pub.isMuted ? pub.track?.mediaStreamTrack ?? null : null;
 };
 
 /** Plays one camera/screen track. Picture-in-picture, right-click and download are switched off. */
@@ -66,15 +68,10 @@ function Watermark({ text }: { text: string }) {
   );
 }
 
-const track = (p: DailyParticipant | undefined, kind: "video" | "audio" | "screenVideo") => {
-  const t = p?.tracks?.[kind];
-  return t && (t.state === "playable" || t.state === "sendable") ? t.persistentTrack ?? null : null;
-};
-
 export function LiveRoom({ liveId, endedHref }: { liveId: string; endedHref: string }) {
   const { t } = useT();
-  const callRef = useRef<DailyCall | null>(null);
-  const [people, setPeople] = useState<Record<string, DailyParticipant>>({});
+  const roomRef = useRef<Room | null>(null);
+  const [, refresh] = useReducer((n: number) => n + 1, 0);
   const [chat, setChat] = useState<Chat[]>([]);
   const [mark, setMark] = useState("");
   const [teacherMode, setTeacherMode] = useState(false);
@@ -84,12 +81,7 @@ export function LiveRoom({ liveId, endedHref }: { liveId: string; endedHref: str
   const chatEnd = useRef<HTMLDivElement>(null);
 
   useEffect(() => { chatEnd.current?.scrollIntoView({ block: "nearest" }); }, [chat.length]);
-  useEffect(() => () => { callRef.current?.destroy().catch(() => {}); }, []);
-  // A student who gets the microphone puts the hand down.
-  const localP = people.local;
-  useEffect(() => {
-    if (!teacherMode && handUp(localP) && canSpeak(localP)) callRef.current?.setUserData({ hand: false }).catch(() => {});
-  }, [localP, teacherMode]);
+  useEffect(() => () => { roomRef.current?.disconnect().catch(() => {}); }, []);
 
   async function join() {
     setError(null);
@@ -97,36 +89,33 @@ export function LiveRoom({ liveId, endedHref }: { liveId: string; endedHref: str
     const r = await joinLive(liveId);
     if (!r.ok) { setError(r.error); setState("idle"); return; }
     try {
-      const Daily = (await import("@daily-co/daily-js")).default;
-      const call = callRef.current ?? Daily.createCallObject({ subscribeToTracksAutomatically: true });
-      callRef.current = call;
-      const refresh = () => setPeople({ ...call.participants() });
-      call
-        .on("joined-meeting", () => { refresh(); setState("in"); })
-        .on("participant-joined", refresh)
-        .on("participant-updated", refresh)
-        .on("participant-left", refresh)
-        .on("track-started", refresh)
-        .on("track-stopped", refresh)
-        .on("left-meeting", () => setState("left"))
-        .on("app-message", (e) => {
-          const m = e?.data as AppMsg | undefined;
-          if (!m) return;
-          if (m.type === "end") { call.leave().catch(() => {}); return; }
-          if (m.type === "lower") { call.setUserData({ hand: false }).catch(() => {}); return; }
-          if (m.type === "chat") setChat((c) => [...c, { id: `${e!.fromId}-${Date.now()}-${c.length}`, name: m.name, text: String(m.text).slice(0, 500), teacher: !!m.teacher }]);
-        })
-        .on("error", (e) => { console.error("live room error", e); setError("live.error.server"); });
+      const { Room, RoomEvent } = await import("livekit-client");
+      const room = new Room({ adaptiveStream: true, dynacast: true });
+      roomRef.current = room;
+      for (const ev of [
+        RoomEvent.ParticipantConnected, RoomEvent.ParticipantDisconnected, RoomEvent.TrackSubscribed,
+        RoomEvent.TrackUnsubscribed, RoomEvent.TrackMuted, RoomEvent.TrackUnmuted, RoomEvent.LocalTrackPublished,
+        RoomEvent.LocalTrackUnpublished, RoomEvent.ParticipantAttributesChanged, RoomEvent.ParticipantPermissionsChanged,
+        RoomEvent.ParticipantNameChanged,
+      ]) room.on(ev, refresh);
+      room.on(RoomEvent.Disconnected, () => setState("left"));
+      room.on(RoomEvent.DataReceived, (payload, from, _kind, topic) => {
+        if (topic !== "chat" || !from) return;
+        let msg = "";
+        try { msg = String(JSON.parse(new TextDecoder().decode(payload)).text ?? ""); } catch { return; }
+        if (!msg) return;
+        setChat((c) => [...c, { id: `${from.identity}-${Date.now()}-${c.length}`, name: from.name || "?", text: msg.slice(0, 500), teacher: isTeacher(from) }]);
+      });
       setMark(r.info.mark);
       setTeacherMode(r.info.role === "teacher");
-      await call.join({
-        url: r.info.url,
-        token: r.info.token,
-        startVideoOff: r.info.role !== "teacher",
-        startAudioOff: r.info.role !== "teacher",
-      });
+      await room.connect(r.info.url, r.info.token);
+      await room.startAudio().catch(() => {});
+      setState("in");
+      refresh();
     } catch (e) {
       console.error("live room join failed", e);
+      roomRef.current?.disconnect().catch(() => {});
+      roomRef.current = null;
       setError("live.error.server");
       setState("idle");
     }
@@ -140,8 +129,8 @@ export function LiveRoom({ liveId, endedHref }: { liveId: string; endedHref: str
       </Card>
     );
 
-  const call = callRef.current;
-  if (!call || state !== "in")
+  const room = roomRef.current;
+  if (!room || state !== "in")
     return (
       <Card className="space-y-3">
         <p className="text-neutral-700">{t(teacherMode ? "live.room.teacherIntro" : "live.room.intro")}</p>
@@ -152,29 +141,31 @@ export function LiveRoom({ liveId, endedHref }: { liveId: string; endedHref: str
       </Card>
     );
 
-  const all = Object.values(people);
-  const me = people.local;
-  const teacher = all.find((p) => isTeacher(p) && !p.local) ?? (teacherMode ? me : undefined);
-  const sharer = all.find((p) => track(p, "screenVideo"));
-  const screen = track(sharer, "screenVideo");
-  const cam = track(teacher, "video");
-  const students = all.filter((p) => !isTeacher(p));
-  const speakers = students.filter((p) => canSpeak(p));
+  const me = room.localParticipant;
+  const others = [...room.remoteParticipants.values()];
+  const all: Participant[] = [me, ...others];
+  const teacher = teacherMode ? me : others.find(isTeacher);
+  const sharer = all.find((p) => track(p, "screen_share"));
+  const screen = track(sharer, "screen_share");
+  const cam = track(teacher, "camera");
+  const students = others.filter((p) => !isTeacher(p));
+  const speakers = students.filter(canSpeak);
   const hands = students.filter((p) => handUp(p) && !canSpeak(p));
-  const audioOn = !!me && call.localAudio();
-  const videoOn = !!me && call.localVideo();
-  const screenOn = !!me && call.localScreenVideo();
+  const audioOn = me.isMicrophoneEnabled;
+  const videoOn = me.isCameraEnabled;
+  const screenOn = me.isScreenShareEnabled;
   const iCanSpeak = !teacherMode && canSpeak(me);
   const myHand = handUp(me);
-  const setHand = (up: boolean) => call.setUserData({ hand: up }).catch(() => {});
-  const give = (p: DailyParticipant) => call.updateParticipant(p.session_id, { updatePermissions: { canSend: new Set(["audio"] as const) } });
-  const take = (p: DailyParticipant) => call.updateParticipant(p.session_id, { setAudio: false, updatePermissions: { canSend: false } });
-  const lower = (p: DailyParticipant) => call.sendAppMessage({ type: "lower" }, p.session_id);
-
+  const fail = (r: { ok: boolean; error?: MessageKey }) => { if (!r.ok && r.error) setError(r.error); else setError(null); };
+  const act = (p: Promise<unknown>) => p.then(refresh).catch((e) => { console.error("live room action failed", e); setError("live.error.server"); });
+  const setHand = (up: boolean) => act(me.setAttributes({ hand: up ? "1" : "" }));
+  const give = (p: Participant) => setMic(liveId, p.identity, true).then(fail);
+  const take = (p: Participant) => setMic(liveId, p.identity, false).then(fail);
+  const lower = (p: Participant) => dismissHand(liveId, p.identity).then(fail);
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
-      {all.filter((p) => !p.local).map((p) => <Voice key={p.session_id} track={track(p, "audio")} />)}
+      {others.map((p) => <Voice key={p.identity} track={track(p, "microphone")} />)}
       <div className="space-y-3">
         <div className="relative aspect-video w-full overflow-hidden rounded-card bg-neutral-900" onContextMenu={(e) => e.preventDefault()}>
           {screen ? (
@@ -193,30 +184,26 @@ export function LiveRoom({ liveId, endedHref }: { liveId: string; endedHref: str
           <span className="absolute left-2 top-2 rounded bg-accent-600 px-2 py-0.5 text-xs font-bold text-white">● {t("live.now")}</span>
         </div>
 
-        {speakers.length > 0 && <p className="text-sm text-neutral-700">🎤 {t("live.room.speaking")}: {speakers.map((s) => s.user_name).join(", ")}</p>}
+        {speakers.length > 0 && <p className="text-sm text-neutral-700">🎤 {t("live.room.speaking")}: {speakers.map((s) => s.name).join(", ")}</p>}
 
         <div className="flex flex-wrap gap-2">
           {teacherMode ? (
             <>
-              <Button type="button" variant={audioOn ? "secondary" : "danger"} onClick={() => call.setLocalAudio(!audioOn)}>
+              <Button type="button" variant={audioOn ? "secondary" : "danger"} onClick={() => act(me.setMicrophoneEnabled(!audioOn))}>
                 {audioOn ? "🎤 " + t("live.room.micOff") : "🔇 " + t("live.room.micOn")}
               </Button>
-              <Button type="button" variant={videoOn ? "secondary" : "danger"} onClick={() => call.setLocalVideo(!videoOn)}>
+              <Button type="button" variant={videoOn ? "secondary" : "danger"} onClick={() => act(me.setCameraEnabled(!videoOn))}>
                 📷 {t(videoOn ? "live.room.camOff" : "live.room.camOn")}
               </Button>
-              <Button type="button" variant="secondary" onClick={() => (screenOn ? call.stopScreenShare() : call.startScreenShare())}>
+              <Button type="button" variant="secondary" onClick={() => act(me.setScreenShareEnabled(!screenOn))}>
                 🖥 {t(screenOn ? "live.room.shareStop" : "live.room.share")}
               </Button>
-              <Button type="button" variant="danger" onClick={() => {
-                call.sendAppMessage({ type: "end" }, "*");
-                const out: Record<string, { eject: true }> = {};
-                for (const p of students) out[p.session_id] = { eject: true };
-                if (Object.keys(out).length) call.updateParticipants(out);
-                call.leave().catch(() => {});
-              }}>{t("live.room.end")}</Button>
+              <Button type="button" variant="danger" onClick={() => endLive(liveId).then((r) => { fail(r); room.disconnect().catch(() => {}); })}>
+                {t("live.room.end")}
+              </Button>
             </>
           ) : iCanSpeak ? (
-            <Button type="button" variant={audioOn ? "secondary" : "primary"} onClick={() => call.setLocalAudio(!audioOn)}>
+            <Button type="button" variant={audioOn ? "secondary" : "primary"} onClick={() => act(me.setMicrophoneEnabled(!audioOn))}>
               🎤 {t(audioOn ? "live.room.micOff" : "live.room.micOn")}
             </Button>
           ) : myHand ? (
@@ -224,8 +211,9 @@ export function LiveRoom({ liveId, endedHref }: { liveId: string; endedHref: str
           ) : (
             <Button type="button" onClick={() => setHand(true)}>✋ {t("live.room.handUp")}</Button>
           )}
-          <Button type="button" variant="ghost" onClick={() => call.leave().catch(() => {})}>{t("live.room.leave")}</Button>
+          <Button type="button" variant="ghost" onClick={() => room.disconnect().catch(() => {})}>{t("live.room.leave")}</Button>
         </div>
+        {error && <p role="alert" className="text-sm font-semibold text-accent-700">{t(error)}</p>}
 
         {teacherMode && (
           <Card className="space-y-2">
@@ -233,8 +221,8 @@ export function LiveRoom({ liveId, endedHref }: { liveId: string; endedHref: str
             {hands.length === 0 && speakers.length === 0 && <p className="text-sm text-neutral-500">{t("live.room.noHands")}</p>}
             <ul className="space-y-2">
               {hands.map((p) => (
-                <li key={p.session_id} className="flex flex-wrap items-center justify-between gap-2">
-                  <span>✋ {p.user_name}</span>
+                <li key={p.identity} className="flex flex-wrap items-center justify-between gap-2">
+                  <span>✋ {p.name}</span>
                   <span className="flex gap-2">
                     <Button type="button" onClick={() => give(p)}>🎤 {t("live.room.giveMic")}</Button>
                     <Button type="button" variant="ghost" onClick={() => lower(p)}>{t("live.room.dismiss")}</Button>
@@ -242,8 +230,8 @@ export function LiveRoom({ liveId, endedHref }: { liveId: string; endedHref: str
                 </li>
               ))}
               {speakers.map((p) => (
-                <li key={p.session_id} className="flex flex-wrap items-center justify-between gap-2">
-                  <span>🎤 {p.user_name}</span>
+                <li key={p.identity} className="flex flex-wrap items-center justify-between gap-2">
+                  <span>🎤 {p.name}</span>
                   <Button type="button" variant="secondary" onClick={() => take(p)}>{t("live.room.takeMic")}</Button>
                 </li>
               ))}
@@ -269,10 +257,10 @@ export function LiveRoom({ liveId, endedHref }: { liveId: string; endedHref: str
           onSubmit={(e) => {
             e.preventDefault();
             const msg = text.trim().slice(0, 500);
-            if (!msg || !me) return;
-            const m: AppMsg = { type: "chat", text: msg, name: me.user_name, teacher: teacherMode };
-            call.sendAppMessage(m, "*");
-            setChat((c) => [...c, { id: `me-${Date.now()}`, name: me.user_name, text: msg, teacher: teacherMode }]);
+            if (!msg) return;
+            const data = new TextEncoder().encode(JSON.stringify({ text: msg }));
+            act(me.publishData(data, { reliable: true, topic: "chat" }));
+            setChat((c) => [...c, { id: `me-${Date.now()}`, name: me.name || "", text: msg, teacher: teacherMode }]);
             setText("");
           }}
         >

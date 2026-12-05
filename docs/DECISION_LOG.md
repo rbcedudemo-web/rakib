@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | 5 Dec 2026 | Live class = Zoom/Meet-style room (teacher live, chat, students speak when the teacher allows), not YouTube; no recordings for students, RBC keeps them | Rakib |
 | 5 Dec 2026 | Teachers' portal shows the live schedule (own classes + who teaches what, when), set by admin | Rakib |
-| 5 Dec 2026 | Video rooms on Daily.co free tier (100ms asked for a credit card; Rakib has only a debit card). No RBC recording for now (paid) | Rakib / Claude |
+| 5 Dec 2026 | Video rooms on LiveKit Cloud free Build plan (100ms and Daily.co both asked for a credit card; Rakib has only a debit card). No RBC recording for now | Rakib / Claude |
 | 5 Dec 2026 | Screen recording: blocked in the Android app; web shows a moving student-ID watermark (browsers cannot block it) | Claude (told Rakib) |
 | 5 Dec 2026 | Login: mobile or email + password; code (demo 123456) only for a new account or a forgotten password; max 2 devices per student, 3rd login can sign out the oldest | Rakib (2 Dec) / Claude |
 | 5 Dec 2026 | "আমার দূরশিক্ষণ" package unlocks exams and AI Tutor per class; videos and notes free; demo payment is UI only | Rakib (2 Dec) / Claude |
