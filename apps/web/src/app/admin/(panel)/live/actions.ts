@@ -3,7 +3,6 @@
 import { revalidatePath } from "next/cache";
 import { CLASS_LEVELS, isUuid, type MessageKey } from "@rupshi/shared";
 import { createClient, getSession } from "@/lib/supabase/server";
-import { hmsConfigured, roomRecordings, type Recording } from "@/lib/live/hms";
 
 export interface LiveInput {
   kind: string;
@@ -69,20 +68,3 @@ export async function deleteLiveClass(id: string): Promise<LiveResult> {
   return done();
 }
 
-export type RecordingsResult = { ok: true; list: Recording[] } | { ok: false; error: MessageKey };
-
-/** Recordings of one class from 100ms. Admin only; students never get these. */
-export async function liveRecordings(id: string): Promise<RecordingsResult> {
-  const supabase = await admin();
-  if (!supabase || !isUuid(id)) return { ok: false, error: "admin.error.notAllowed" };
-  if (!hmsConfigured()) return { ok: false, error: "live.error.noService" };
-  const { data } = await supabase.rpc("live_admin_list");
-  const row = ((data ?? []) as { id: string; hms_room_id: string | null }[]).find((r) => r.id === id);
-  if (!row?.hms_room_id) return { ok: true, list: [] };
-  try {
-    return { ok: true, list: await roomRecordings(row.hms_room_id) };
-  } catch (e) {
-    console.error("live recordings failed", e);
-    return { ok: false, error: "live.error.server" };
-  }
-}

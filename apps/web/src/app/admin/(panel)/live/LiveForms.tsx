@@ -4,12 +4,11 @@ import { useState, useTransition } from "react";
 import { CLASS_LEVELS, toBanglaDigits, type MessageKey } from "@rupshi/shared";
 import { useT } from "@/lib/i18n-client";
 import { Button } from "@/components/ui";
-import { deleteLiveClass, liveRecordings, saveLiveClass, type LiveInput } from "./actions";
-import type { Recording } from "@/lib/live/hms";
+import { deleteLiveClass, saveLiveClass, type LiveInput } from "./actions";
 
 const input = "h-11 w-full rounded-[10px] border border-neutral-300 bg-white px-3 text-sm focus:border-primary-500";
 
-export interface LiveRow { id: string; kind: string; class_id: number | null; title: string; starts_at: string; duration_minutes: number; hms_room_id: string | null; teacher_id: string | null; teacher_name: string | null }
+export interface LiveRow { id: string; kind: string; class_id: number | null; title: string; starts_at: string; duration_minutes: number; room_name: string | null; teacher_id: string | null; teacher_name: string | null }
 export interface TeacherOption { id: string; full_name: string | null; phone: string | null }
 
 /** "2026-12-10T19:00" in Dhaka time, for a datetime-local box. */
@@ -95,28 +94,3 @@ export function LiveRowActions({ row, teachers }: { row: LiveRow; teachers: Teac
   );
 }
 
-/** Admin only: the class recordings kept in 100ms (download links last one hour). */
-export function RecordingsButton({ id }: { id: string }) {
-  const { t } = useT();
-  const [list, setList] = useState<Recording[] | null>(null);
-  const [err, setErr] = useState<MessageKey | null>(null);
-  const [pending, start] = useTransition();
-  return (
-    <div className="space-y-2">
-      <Button type="button" variant="secondary" disabled={pending} onClick={() => start(async () => {
-        const r = await liveRecordings(id);
-        if (r.ok) { setList(r.list); setErr(null); } else setErr(r.error);
-      })}>🎞 {t("live.admin.recordings")}</Button>
-      {err && <p role="alert" className="text-sm font-semibold text-accent-700">{t(err)}</p>}
-      {list && (list.length ? (
-        <ul className="space-y-1 text-sm">
-          {list.map((r) => (
-            <li key={r.id}>
-              {r.url ? <a href={r.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-primary-700 hover:underline">{new Date(r.createdAt).toLocaleString()} ↓</a> : new Date(r.createdAt).toLocaleString()}
-            </li>
-          ))}
-        </ul>
-      ) : <p className="text-sm text-neutral-500">{t("live.admin.noRecordings")}</p>)}
-    </div>
-  );
-}

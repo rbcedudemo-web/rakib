@@ -80,17 +80,18 @@ Server actions: `loginAction` (`apps/web/src/app/login/actions.ts`), `demoBuy`, 
 `setNoticeActive`, `deleteNotice` (admin notices), `decideClassRequest` (admin class requests).
 
 ## Live classes (D9)
-Video rooms are 100ms (free tier for the demo). Env: `HMS_APP_ACCESS_KEY`, `HMS_APP_SECRET` (server only).
-RPC: `live_join(id)` returns room id, 100ms role (`teacher` for staff, `student`), name and watermark text;
+Video rooms are Daily.co (free 10,000 participant-minutes a month, no card). Env: `DAILY_API_KEY` (server only).
+RPC: `live_join(id)` returns room name, role (`teacher` for staff, `student`), name and watermark text;
 students only from 15 min before the start to 30 min after the end, with the package for that class
 (hints `live.error.notFound`, `live.error.locked`, `live.error.notOpen`, `live.error.ended`).
 `live_admin_list()` (admin, with teacher), `live_staff_schedule()` (staff: today + 7 days, teacher name,
 `mine`), `live_allowed(kind, class)`. A teacher may host only their own or unassigned classes (`live.error.notYourClass`).
-`live_classes.hms_room_id` is not readable by `anon`/`authenticated` (column grants).
-Server: `joinLive(id)` (`apps/web/src/lib/live/actions.ts`) signs a 100ms app token; the room and the
-100ms template (roles teacher / speaker / student, auto recording) are made on first use
-(`apps/web/src/lib/live/hms.ts`, template id kept in `settings.hms_template_id`).
-Admin actions: `saveLiveClass`, `deleteLiveClass`, `liveRecordings` (100ms recording download links, admin only).
+`live_classes.room_name` is not readable by `anon`/`authenticated` (column grants).
+Server: `joinLive(id)` (`apps/web/src/lib/live/actions.ts`) makes the private Daily room on first use
+(`live-<id>`, closes 1 h after the end) and a meeting token: teacher = owner with `canAdmin: participants`,
+students `canSend: false` until the teacher gives `audio` (`apps/web/src/lib/live/daily.ts`).
+Chat and "end class" go as Daily app messages; a raised hand is the participant's `userData.hand`.
+Admin actions: `saveLiveClass`, `deleteLiveClass`. No recordings (Daily cloud recording is paid).
 
 ## Planned
 Android app (PR #7) last.

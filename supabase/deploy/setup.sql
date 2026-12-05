@@ -2388,19 +2388,21 @@ grant execute on function public.decide_class_change(uuid, boolean, text) to aut
 
 -- >>> migrations/20261205000200_live_classes.sql
 -- =============================================================================
--- D9: Live classes and SSC/HSC preparation, in a 100ms video room
+-- D9: Live classes and SSC/HSC preparation, in a Daily.co video room
 -- (Zoom/Meet style: the teacher teaches live, students ask in chat or, when the
 -- teacher allows, on the microphone). Students never get a recording.
 --
---   live_classes.hms_room_id  the 100ms room; hidden from the browser
---   live_join(id)             room + 100ms role for one class, or an error hint
+--   live_classes.room_name    the Daily room; hidden from the browser
+--   live_join(id)             room + role (teacher/student) for one class, or an error hint
 --   live_admin_list()         admin: every class with its room and teacher
 --   live_staff_schedule()     teachers' portal: who teaches what, when
 --
 -- Safe to run more than once. Needs the 5 Dec update (my_packages).
 -- =============================================================================
 
-alter table public.live_classes add column if not exists hms_room_id text;
+alter table public.live_classes add column if not exists room_name text;
+-- an earlier draft of this update used 100ms
+alter table public.live_classes drop column if exists hms_room_id;
 
 -- Everyone may see the schedule, but not the room.
 revoke select on public.live_classes from anon, authenticated;
@@ -2455,7 +2457,7 @@ begin
   select * into me from public.profiles where id = auth.uid();
   return jsonb_build_object(
     'id', v.id, 'kind', v.kind, 'title', v.title, 'starts_at', v.starts_at,
-    'duration_minutes', v.duration_minutes, 'room_id', v.hms_room_id,
+    'duration_minutes', v.duration_minutes, 'room_name', v.room_name,
     'role', case when staff then 'teacher' else 'student' end,
     'name', coalesce(nullif(me.full_name, ''), me.phone, me.email, 'Student'),
     -- the watermark over the video: who is watching
@@ -2470,7 +2472,7 @@ begin
   if not public.is_admin() then raise exception 'admin only' using errcode = '42501'; end if;
   select coalesce(jsonb_agg(jsonb_build_object(
            'id', l.id, 'kind', l.kind, 'class_id', l.class_id, 'title', l.title, 'starts_at', l.starts_at,
-           'duration_minutes', l.duration_minutes, 'hms_room_id', l.hms_room_id,
+           'duration_minutes', l.duration_minutes, 'room_name', l.room_name,
            'teacher_id', l.teacher_id, 'teacher_name', t.full_name) order by l.starts_at desc), '[]'::jsonb)
     into v from public.live_classes l left join public.profiles t on t.id = l.teacher_id;
   return v;

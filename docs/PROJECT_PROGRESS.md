@@ -4,12 +4,12 @@
 Done
 - `/live` and `/live/prep`: today's classes, then the coming days, for the student's own class
   (visitors see all); join button 15 minutes before the start. No recordings for students (Rakib).
-- `/live/watch/[id]`: Zoom/Meet-style class room on 100ms. Teacher: camera, mic, screen share, end
+- `/live/watch/[id]`: Zoom/Meet-style class room on Daily.co (100ms needed a credit card). Teacher: camera, mic, screen share, end
   class, raised hands, give/take the microphone. Students: chat, raise hand, speak when given the mic.
   Student ID drifts over the video as a watermark; picture-in-picture and right-click are off.
   Screen recording cannot be blocked in a web browser; the Android app will block it (FLAG_SECURE).
 - Admin `/admin/live`: add, edit, delete classes (type, class or all, name, Dhaka time, minutes),
-  "teach the class" link, recordings (admin only, kept 15 days by 100ms).
+  "teach the class" link. Recording for RBC is off for now (Daily recording is paid).
 - Admin picks the teacher of each class. Teachers' portal `/teacher/live`: "my live classes" with
   "teach the class", and the full schedule of every teacher (today + 7 days), updated from admin.
   A teacher hosts only their own classes (or classes with no teacher yet).
