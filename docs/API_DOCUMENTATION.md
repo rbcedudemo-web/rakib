@@ -84,7 +84,8 @@ Video rooms are 100ms (free tier for the demo). Env: `HMS_APP_ACCESS_KEY`, `HMS_
 RPC: `live_join(id)` returns room id, 100ms role (`teacher` for staff, `student`), name and watermark text;
 students only from 15 min before the start to 30 min after the end, with the package for that class
 (hints `live.error.notFound`, `live.error.locked`, `live.error.notOpen`, `live.error.ended`).
-`live_admin_list()` (admin), `live_allowed(kind, class)`.
+`live_admin_list()` (admin, with teacher), `live_staff_schedule()` (staff: today + 7 days, teacher name,
+`mine`), `live_allowed(kind, class)`. A teacher may host only their own or unassigned classes (`live.error.notYourClass`).
 `live_classes.hms_room_id` is not readable by `anon`/`authenticated` (column grants).
 Server: `joinLive(id)` (`apps/web/src/lib/live/actions.ts`) signs a 100ms app token; the room and the
 100ms template (roles teacher / speaker / student, auto recording) are made on first use

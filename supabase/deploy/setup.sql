@@ -2394,7 +2394,8 @@ grant execute on function public.decide_class_change(uuid, boolean, text) to aut
 --
 --   live_classes.hms_room_id  the 100ms room; hidden from the browser
 --   live_join(id)             room + 100ms role for one class, or an error hint
---   live_admin_list()         admin: every class with its room
+--   live_admin_list()         admin: every class with its room and teacher
+--   live_staff_schedule()     teachers' portal: who teaches what, when
 --
 -- Safe to run more than once. Needs the 5 Dec update (my_packages).
 -- =============================================================================
@@ -2436,6 +2437,10 @@ begin
   if not found then
     raise exception 'live class not found' using errcode = 'P0002', hint = 'live.error.notFound';
   end if;
+  -- a teacher hosts only the classes given to them (or classes with no teacher yet)
+  if staff and not public.is_admin() and v.teacher_id is not null and v.teacher_id <> auth.uid() then
+    raise exception 'not your class' using errcode = '42501', hint = 'live.error.notYourClass';
+  end if;
   if not public.live_allowed(v.kind, v.class_id) then
     raise exception 'package needed' using errcode = '42501', hint = 'live.error.locked';
   end if;
@@ -2465,17 +2470,38 @@ begin
   if not public.is_admin() then raise exception 'admin only' using errcode = '42501'; end if;
   select coalesce(jsonb_agg(jsonb_build_object(
            'id', l.id, 'kind', l.kind, 'class_id', l.class_id, 'title', l.title, 'starts_at', l.starts_at,
-           'duration_minutes', l.duration_minutes, 'hms_room_id', l.hms_room_id) order by l.starts_at desc), '[]'::jsonb)
-    into v from public.live_classes l;
+           'duration_minutes', l.duration_minutes, 'hms_room_id', l.hms_room_id,
+           'teacher_id', l.teacher_id, 'teacher_name', t.full_name) order by l.starts_at desc), '[]'::jsonb)
+    into v from public.live_classes l left join public.profiles t on t.id = l.teacher_id;
+  return v;
+end $$;
+
+-- Teachers' portal: every live class from today for 8 days, with the teacher's name.
+create or replace function public.live_staff_schedule()
+returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare v jsonb;
+begin
+  if not public.is_staff() then raise exception 'staff only' using errcode = '42501'; end if;
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'id', l.id, 'kind', l.kind, 'class_id', l.class_id, 'title', l.title, 'starts_at', l.starts_at,
+           'duration_minutes', l.duration_minutes, 'teacher_id', l.teacher_id, 'teacher_name', t.full_name,
+           'mine', l.teacher_id = auth.uid()) order by l.starts_at), '[]'::jsonb)
+    into v
+    from public.live_classes l left join public.profiles t on t.id = l.teacher_id
+   where l.starts_at >= date_trunc('day', now() at time zone 'Asia/Dhaka') at time zone 'Asia/Dhaka'
+     and l.starts_at < (date_trunc('day', now() at time zone 'Asia/Dhaka') + interval '8 days') at time zone 'Asia/Dhaka';
   return v;
 end $$;
 
 revoke all on function public.live_allowed(public.paid_service, smallint) from public;
 revoke all on function public.live_join(uuid) from public;
 revoke all on function public.live_admin_list() from public;
+revoke all on function public.live_staff_schedule() from public;
 grant execute on function public.live_allowed(public.paid_service, smallint) to authenticated, service_role;
 grant execute on function public.live_join(uuid) to authenticated, service_role;
 grant execute on function public.live_admin_list() to authenticated, service_role;
+grant execute on function public.live_staff_schedule() to authenticated, service_role;
 
 
 -- >>> seed.sql

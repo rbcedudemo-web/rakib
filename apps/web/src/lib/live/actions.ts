@@ -15,7 +15,7 @@ export type JoinResult = { ok: true; info: JoinInfo } | { ok: false; error: Mess
 
 interface Row { id: string; room_id: string | null; role: "teacher" | "student"; name: string; mark: string; starts_at: string; duration_minutes: number }
 
-const KNOWN: MessageKey[] = ["live.error.notFound", "live.error.locked", "live.error.notOpen", "live.error.ended"];
+const KNOWN: MessageKey[] = ["live.error.notFound", "live.error.locked", "live.error.notOpen", "live.error.ended", "live.error.notYourClass"];
 
 /** A 100ms token for one live class, after the database has checked the package and the time. */
 export async function joinLive(id: string): Promise<JoinResult> {

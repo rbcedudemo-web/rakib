@@ -23,7 +23,7 @@ export default async function WatchPage({ params }: { params: Promise<{ id: stri
 
   if (error || !data) {
     if (error?.hint === "live.error.notFound") notFound();
-    const key = (["live.error.notOpen", "live.error.ended"].includes(error?.hint ?? "") ? error!.hint : "live.error.locked") as MessageKey;
+    const key = (["live.error.notOpen", "live.error.ended", "live.error.notYourClass"].includes(error?.hint ?? "") ? error!.hint : "live.error.locked") as MessageKey;
     return (
       <main className="page max-w-3xl space-y-4 py-8">
         <Link href="/live" className="text-sm font-semibold text-primary-700 hover:underline">← {t("live.back")}</Link>

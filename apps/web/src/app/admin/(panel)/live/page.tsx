@@ -3,7 +3,7 @@ import { getT } from "@/lib/i18n-server";
 import { createClient } from "@/lib/supabase/server";
 import { Badge, ButtonLink, Card } from "@/components/ui";
 import { hmsConfigured } from "@/lib/live/hms";
-import { LiveForm, LiveRowActions, RecordingsButton, type LiveRow } from "./LiveForms";
+import { LiveForm, LiveRowActions, RecordingsButton, type LiveRow, type TeacherOption } from "./LiveForms";
 
 export const metadata = { title: "Live classes" };
 
@@ -11,8 +11,12 @@ export default async function AdminLivePage() {
   const { t, locale } = await getT();
   const num = (n: number) => (locale === "bn" ? toBanglaDigits(n) : String(n));
   const supabase = await createClient();
-  const { data } = await supabase.rpc("live_admin_list");
+  const [{ data }, { data: tData }] = await Promise.all([
+    supabase.rpc("live_admin_list"),
+    supabase.from("profiles").select("id, full_name, phone").eq("role", "teacher").eq("is_active", true).order("full_name"),
+  ]);
   const rows = (data ?? []) as LiveRow[];
+  const teachers = (tData ?? []) as TeacherOption[];
   const dateFmt = new Intl.DateTimeFormat(locale === "bn" ? "bn-BD" : "en-GB", {
     timeZone: "Asia/Dhaka", weekday: "short", day: "numeric", month: "long", hour: "numeric", minute: "2-digit",
   });
@@ -26,7 +30,7 @@ export default async function AdminLivePage() {
       {!hmsConfigured() && <Card className="border border-accent-200 bg-accent-50 text-sm font-semibold text-accent-700">{t("live.admin.noService")}</Card>}
       <Card className="space-y-3">
         <h2 className="text-lg font-bold text-neutral-900">{t("live.admin.new")}</h2>
-        <LiveForm />
+        <LiveForm teachers={teachers} />
       </Card>
       <ul className="space-y-3">
         {rows.map((r) => (
@@ -37,12 +41,13 @@ export default async function AdminLivePage() {
                 <span className="text-xs text-neutral-500">{r.class_id ? t("live.forClass", { n: num(r.class_id) }) : t("live.allClasses")}</span>
               </div>
               <h2 className="font-bold text-neutral-900">{r.title}</h2>
+              <p className="text-sm text-neutral-700">👩‍🏫 {r.teacher_name ?? t("live.admin.noTeacher")}</p>
               <p className="text-sm text-neutral-600">{dateFmt.format(new Date(r.starts_at))} · {t("live.minutes", { n: num(r.duration_minutes) })}</p>
               <div className="flex flex-wrap gap-2">
                 <ButtonLink href={`/live/watch/${r.id}`}>{t("live.room.teach")}</ButtonLink>
               </div>
               {r.hms_room_id && <RecordingsButton id={r.id} />}
-              <LiveRowActions row={r} />
+              <LiveRowActions row={r} teachers={teachers} />
             </Card>
           </li>
         ))}

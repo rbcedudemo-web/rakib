@@ -4,7 +4,7 @@ import { createClient, getSession } from "@/lib/supabase/server";
 import { Badge, ButtonLink, Card } from "@/components/ui";
 
 type Kind = "live" | "ssc_prep" | "hsc_prep";
-interface Row { id: string; kind: Kind; class_id: number | null; title: string; starts_at: string; duration_minutes: number }
+interface Row { id: string; kind: Kind; class_id: number | null; title: string; starts_at: string; duration_minutes: number; teacher_id: string | null }
 
 /** Minutes before the start when the "join" button opens. */
 export const JOIN_EARLY_MINUTES = 15;
@@ -35,7 +35,7 @@ export async function LiveSchedule({ section }: { section: "live" | "prep" }) {
   const [{ data }, { data: pk }] = await Promise.all([
     supabase
       .from("live_classes")
-      .select("id, kind, class_id, title, starts_at, duration_minutes")
+      .select("id, kind, class_id, title, starts_at, duration_minutes, teacher_id")
       .in("kind", kinds)
       .gte("starts_at", new Date(now - 12 * 3600_000).toISOString())
       .lte("starts_at", new Date(now + 8 * 86400_000).toISOString())
@@ -46,7 +46,7 @@ export async function LiveSchedule({ section }: { section: "live" | "prep" }) {
   const packages = (pk ?? {}) as Partial<Record<Kind, string | null>>;
   const rows = ((data ?? []) as Row[]).filter((r) => !isStudent || r.class_id === null || r.class_id === profile!.class_id);
   const staff = profile?.role === "admin" || profile?.role === "teacher";
-  const allowed = (k: Kind) => staff || (isStudent && !!packages[k]);
+  const canHost = (r: Row) => profile?.role === "admin" || (profile?.role === "teacher" && (!r.teacher_id || r.teacher_id === profile.id));
 
   const dateFmt = new Intl.DateTimeFormat(locale === "bn" ? "bn-BD" : "en-GB", {
     timeZone: "Asia/Dhaka", weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit",
@@ -78,11 +78,11 @@ export async function LiveSchedule({ section }: { section: "live" | "prep" }) {
             <h2 className="mt-1 text-lg font-bold text-neutral-900">{r.title}</h2>
             <p className="text-sm text-neutral-600">{dateFmt.format(new Date(r.starts_at))} · {t("live.minutes", { n: num(r.duration_minutes) })}</p>
           </div>
-          {allowed(r.kind) ? (
-            closed && !staff ? null : open || staff ? (
-              <ButtonLink href={`/live/watch/${r.id}`} variant={ended ? "secondary" : "primary"}>
-                {staff ? t("live.room.teach") : t("live.join")}
-              </ButtonLink>
+          {staff ? (
+            canHost(r) ? <ButtonLink href={`/live/watch/${r.id}`}>{t("live.room.teach")}</ButtonLink> : null
+          ) : isStudent && packages[r.kind] ? (
+            closed ? null : open ? (
+              <ButtonLink href={`/live/watch/${r.id}`} variant={ended ? "secondary" : "primary"}>{t("live.join")}</ButtonLink>
             ) : (
               <span className="text-sm text-neutral-500">{t("live.opensBefore", { n: num(JOIN_EARLY_MINUTES) })}</span>
             )

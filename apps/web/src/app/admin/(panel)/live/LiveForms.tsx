@@ -9,7 +9,8 @@ import type { Recording } from "@/lib/live/hms";
 
 const input = "h-11 w-full rounded-[10px] border border-neutral-300 bg-white px-3 text-sm focus:border-primary-500";
 
-export interface LiveRow { id: string; kind: string; class_id: number | null; title: string; starts_at: string; duration_minutes: number; hms_room_id: string | null }
+export interface LiveRow { id: string; kind: string; class_id: number | null; title: string; starts_at: string; duration_minutes: number; hms_room_id: string | null; teacher_id: string | null; teacher_name: string | null }
+export interface TeacherOption { id: string; full_name: string | null; phone: string | null }
 
 /** "2026-12-10T19:00" in Dhaka time, for a datetime-local box. */
 function dhakaLocal(iso: string) {
@@ -17,7 +18,7 @@ function dhakaLocal(iso: string) {
   return d.toISOString().slice(0, 16);
 }
 
-export function LiveForm({ row, onDone }: { row?: LiveRow; onDone?: () => void }) {
+export function LiveForm({ row, teachers, onDone }: { row?: LiveRow; teachers: TeacherOption[]; onDone?: () => void }) {
   const { t, locale } = useT();
   const num = (n: number) => (locale === "bn" ? toBanglaDigits(n) : String(n));
   const [msg, setMsg] = useState<{ ok: boolean; key: MessageKey } | null>(null);
@@ -28,7 +29,7 @@ export function LiveForm({ row, onDone }: { row?: LiveRow; onDone?: () => void }
       const el = e.currentTarget;
       const f = new FormData(el);
       const v = (k: string) => String(f.get(k) ?? "");
-      const data: LiveInput = { kind: v("kind"), classId: v("class"), title: v("title"), startsLocal: v("starts"), minutes: Number(v("minutes")) };
+      const data: LiveInput = { kind: v("kind"), classId: v("class"), title: v("title"), startsLocal: v("starts"), minutes: Number(v("minutes")), teacherId: v("teacher") };
       start(async () => {
         const r = await saveLiveClass(row?.id ?? null, data);
         setMsg(r.ok ? { ok: true, key: "live.admin.saved" } : { ok: false, key: r.error });
@@ -52,6 +53,12 @@ export function LiveForm({ row, onDone }: { row?: LiveRow; onDone?: () => void }
         <label className="grid gap-1 text-sm font-semibold text-neutral-700 sm:col-span-2">{t("live.admin.title")}
           <input name="title" required maxLength={150} defaultValue={row?.title} className={input} />
         </label>
+        <label className="grid gap-1 text-sm font-semibold text-neutral-700 sm:col-span-2">{t("live.admin.teacher")}
+          <select name="teacher" defaultValue={row?.teacher_id ?? ""} className={input}>
+            <option value="">{t("live.admin.noTeacher")}</option>
+            {teachers.map((x) => <option key={x.id} value={x.id}>{x.full_name ?? x.phone}</option>)}
+          </select>
+        </label>
         <label className="grid gap-1 text-sm font-semibold text-neutral-700">{t("live.admin.starts")}
           <input name="starts" type="datetime-local" required defaultValue={row ? dhakaLocal(row.starts_at) : undefined} className={input} />
         </label>
@@ -68,11 +75,11 @@ export function LiveForm({ row, onDone }: { row?: LiveRow; onDone?: () => void }
   );
 }
 
-export function LiveRowActions({ row }: { row: LiveRow }) {
+export function LiveRowActions({ row, teachers }: { row: LiveRow; teachers: TeacherOption[] }) {
   const { t } = useT();
   const [mode, setMode] = useState<"idle" | "edit" | "delete">("idle");
   const [pending, start] = useTransition();
-  if (mode === "edit") return <div className="mt-3 rounded-card border border-primary-200 bg-primary-50 p-3"><LiveForm row={row} onDone={() => setMode("idle")} /></div>;
+  if (mode === "edit") return <div className="mt-3 rounded-card border border-primary-200 bg-primary-50 p-3"><LiveForm row={row} teachers={teachers} onDone={() => setMode("idle")} /></div>;
   return (
     <div className="flex flex-wrap gap-2">
       <Button type="button" variant="secondary" onClick={() => setMode("edit")}>✎ {t("live.admin.edit")}</Button>

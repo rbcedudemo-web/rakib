@@ -785,6 +785,18 @@ const bn = {
   "live.room.send": "পাঠান",
   "live.room.teacher": "শিক্ষক",
   "live.room.teach": "ক্লাস নিন",
+  "live.error.notYourClass": "এই ক্লাসটি অন্য শিক্ষককে দেওয়া আছে।",
+  "live.admin.teacher": "শিক্ষক",
+  "live.admin.noTeacher": "শিক্ষক ঠিক করা হয়নি",
+  "teacher.live.title": "লাইভ ক্লাসের সময়সূচি",
+  "teacher.live.intro": "অ্যাডমিন যা ঠিক করেন, এখানে সাথে সাথে দেখা যায়। আজ থেকে ৮ দিনের সব লাইভ ক্লাস।",
+  "teacher.live.mine": "আমার লাইভ ক্লাস",
+  "teacher.live.noneMine": "আপনাকে এখনো কোনো লাইভ ক্লাস দেওয়া হয়নি।",
+  "teacher.live.all": "সব শিক্ষকের লাইভ ক্লাস",
+  "teacher.live.none": "এই সময়ে কোনো লাইভ ক্লাস নেই।",
+  "teacher.live.time": "সময়",
+  "teacher.live.you": "আপনি",
+  "teacher.live.cardNote": "আমার ক্লাস, আর কার কখন কোন ক্লাস",
 } as const;
 
 export type MessageKey = keyof typeof bn;
@@ -1572,6 +1584,18 @@ const en: Record<MessageKey, string> = {
   "live.room.send": "Send",
   "live.room.teacher": "teacher",
   "live.room.teach": "Teach the class",
+  "live.error.notYourClass": "This class is given to another teacher.",
+  "live.admin.teacher": "Teacher",
+  "live.admin.noTeacher": "No teacher set",
+  "teacher.live.title": "Live class schedule",
+  "teacher.live.intro": "What the admin sets shows here at once. All live classes from today for 8 days.",
+  "teacher.live.mine": "My live classes",
+  "teacher.live.noneMine": "No live class has been given to you yet.",
+  "teacher.live.all": "All teachers' live classes",
+  "teacher.live.none": "No live classes in this period.",
+  "teacher.live.time": "Time",
+  "teacher.live.you": "you",
+  "teacher.live.cardNote": "My classes, and who teaches which class when",
 };
 
 export const messages: Record<Locale, Record<MessageKey, string>> = { bn, en };

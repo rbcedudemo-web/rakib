@@ -45,7 +45,7 @@ export const PROFILE_MENU: Record<Role, NavItem[]> = {
     { key: "profile.teacher.classes", href: "/teacher/classes" },
     { key: "profile.teacher.review", href: "/teacher/review" },
     { key: "profile.teacher.studentProgress", href: "/teacher/students" },
-    { key: "profile.teacher.liveSchedule", href: "/live" },
+    { key: "profile.teacher.liveSchedule", href: "/teacher/live" },
     { key: "profile.settings", href: "/teacher/settings" },
     { key: "profile.logout", href: "/logout" },
   ],

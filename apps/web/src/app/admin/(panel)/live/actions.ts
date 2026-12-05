@@ -11,6 +11,7 @@ export interface LiveInput {
   title: string;
   startsLocal: string; // "2026-12-10T19:00", Dhaka time
   minutes: number;
+  teacherId: string; // "" = not given yet
 }
 export type LiveResult = { ok: true } | { ok: false; error: MessageKey };
 
@@ -32,13 +33,15 @@ function clean(input: LiveInput): { row: Record<string, unknown> } | { error: Me
   if (!(minutes >= 5 && minutes <= 600)) return { error: "live.admin.error.minutes" };
   const classId = input.classId === "" ? null : Number(input.classId);
   if (classId !== null && !(CLASS_LEVELS as readonly number[]).includes(classId)) return { error: "live.admin.error.failed" };
-  return { row: { kind: input.kind, class_id: classId, title, starts_at: starts.toISOString(), duration_minutes: minutes } };
+  if (input.teacherId && !isUuid(input.teacherId)) return { error: "live.admin.error.failed" };
+  return { row: { kind: input.kind, class_id: classId, title, starts_at: starts.toISOString(), duration_minutes: minutes, teacher_id: input.teacherId || null } };
 }
 
 function done(): LiveResult {
   revalidatePath("/admin/live");
   revalidatePath("/live");
   revalidatePath("/live/prep");
+  revalidatePath("/teacher/live");
   revalidatePath("/me");
   return { ok: true };
 }

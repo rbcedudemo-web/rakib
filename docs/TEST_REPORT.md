@@ -3,7 +3,7 @@
 ## 5 Dec 2026 — D9 Live classes
 | Check | Result |
 | --- | --- |
-| Live database tests (`supabase/tests/live_test.sql`) | 16 / 16 passed: visitors and students see the schedule but not the room; visitors cannot join; no package, wrong package or other class is refused; a student enters 15 minutes early as `student` with a watermark; tomorrow's class is not open; a finished class cannot be opened (no recordings); staff join any time as `teacher`; students cannot add classes or list rooms; admin lists, adds, edits, deletes |
+| Live database tests (`supabase/tests/live_test.sql`) | 23 / 23 passed: teachers see the whole schedule with names and their own classes marked; a teacher hosts only their own or unassigned classes; students cannot open the teachers' schedule; visitors and students see the schedule but not the room; visitors cannot join; no package, wrong package or other class is refused; a student enters 15 minutes early as `student` with a watermark; tomorrow's class is not open; a finished class cannot be opened (no recordings); staff join any time as `teacher`; students cannot add classes or list rooms; admin lists, adds, edits, deletes |
 | 100ms token unit test (`apps/web/src/lib/live/hms.test.ts`) | Passed: HS256 JWT with access_key, room_id, user_id, role, type app, version 2; life 10 min to 24 h |
 | Real 100ms room | Not testable from the build machine (no 100ms account here); Rakib tests with two phones |
 | Earlier database tests | RLS, exam, marking, AI, account: all passed |

@@ -10,6 +10,9 @@ Done
   Screen recording cannot be blocked in a web browser; the Android app will block it (FLAG_SECURE).
 - Admin `/admin/live`: add, edit, delete classes (type, class or all, name, Dhaka time, minutes),
   "teach the class" link, recordings (admin only, kept 15 days by 100ms).
+- Admin picks the teacher of each class. Teachers' portal `/teacher/live`: "my live classes" with
+  "teach the class", and the full schedule of every teacher (today + 7 days), updated from admin.
+  A teacher hosts only their own classes (or classes with no teacher yet).
 - The room id is hidden from the browser (column grants) and given only through `live_join()`.
 - Admin subjects page: add, rename, delete (no lessons), reorder; classes 6–12 in admin pages.
 
