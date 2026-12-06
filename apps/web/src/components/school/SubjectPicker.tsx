@@ -1,11 +1,13 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { toBanglaDigits, type MessageKey } from "@rupshi/shared";
 import { useT } from "@/lib/i18n-client";
+import { loadChapters, type ChapterInfo } from "@/lib/school/bank-actions";
 
 export interface PickSubject { id: string; class_id: number; version: string; group_code: string | null; name_bn: string; name_en: string }
-export interface PickChapter { id: string; subject_id: string; title: string }
-export interface SubjectPick { classId: number; subjectId: string; chapterId: string }
+/** chapter: a chapter name picked from the list, or typed (part of a name is enough to search). */
+export interface SubjectPick { classId: number; subjectId: string; chapter: string }
 
 export const CLASSES = [6, 7, 8, 9, 10, 11, 12] as const;
 export const pickInput = "w-full rounded-[10px] border border-neutral-300 bg-white px-3 py-2 text-base focus:border-primary-600 focus:outline-none";
@@ -28,40 +30,66 @@ export function useSubjectLabels(subjects: PickSubject[]) {
   };
 }
 
+/** Chapters of a class + subject from both banks (RBC chapters and the school's own). */
+export function useChapters(classId: number, subjectId: string) {
+  const [list, setList] = useState<ChapterInfo[]>([]);
+  useEffect(() => {
+    let live = true;
+    void loadChapters(classId, subjectId || null).then((r) => { if (live) setList(r); });
+    return () => { live = false; };
+  }, [classId, subjectId]);
+  return list;
+}
+
 /**
- * Class, then a subject of that class, then a chapter of that subject. With `all`, each
- * dropdown also offers "all" (for filters). The chapter list says when the subject has none.
+ * Class, then a subject of that class, then a chapter: picked from the list of every chapter
+ * both banks know (with how many questions each has), or typed. With `all`, the lists also
+ * offer "all" (for filters). `onPickChapter` fires only when a chapter is picked from the list.
  */
-export function SubjectPicker({ subjects, chapters, value, onChange, all = false, chapterLabel }: {
-  subjects: PickSubject[]; chapters: PickChapter[]; value: SubjectPick; onChange: (v: SubjectPick) => void; all?: boolean; chapterLabel?: MessageKey;
+export function SubjectPicker({ subjects, value, onChange, all = false, onPickChapter }: {
+  subjects: PickSubject[]; value: SubjectPick; onChange: (v: SubjectPick) => void; all?: boolean; onPickChapter?: (name: string) => void;
 }) {
   const { t, locale } = useT();
   const num = (n: number) => (locale === "bn" ? toBanglaDigits(n) : String(n));
   const subjectsOf = useSubjectLabels(subjects);
   const list = subjectsOf(value.classId);
-  const chs = chapters.filter((c) => c.subject_id === value.subjectId);
+  const chapters = useChapters(value.classId, value.subjectId);
+  const inList = chapters.some((c) => c.name === value.chapter);
   return (
-    <div className="grid gap-3 sm:grid-cols-3">
-      <label className={label}>{t("class.label")}
-        <select value={value.classId} className={pickInput}
-          onChange={(e) => onChange({ classId: Number(e.target.value), subjectId: "", chapterId: "" })}>
-          {CLASSES.map((c) => <option key={c} value={c}>{num(c)}</option>)}
-        </select>
-      </label>
-      <label className={label}>{t("school.hw.subject")}
-        <select value={value.subjectId} className={pickInput}
-          onChange={(e) => onChange({ ...value, subjectId: e.target.value, chapterId: "" })}>
-          <option value="">{t(all ? "school.bank.allSubjects" : "school.bank.pickSubject")}</option>
-          {list.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-        </select>
-      </label>
-      <label className={label}>{t(chapterLabel ?? "school.bank.chapter")}
-        <select value={value.chapterId} className={pickInput} disabled={!value.subjectId}
-          onChange={(e) => onChange({ ...value, chapterId: e.target.value })}>
-          <option value="">{t(all ? "school.bank.allChapters" : chs.length ? "school.bank.pickChapter" : "school.bank.noChapters")}</option>
-          {chs.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
-        </select>
-      </label>
+    <div className="space-y-3">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className={label}>{t("class.label")}
+          <select value={value.classId} className={pickInput}
+            onChange={(e) => onChange({ classId: Number(e.target.value), subjectId: "", chapter: "" })}>
+            {CLASSES.map((c) => <option key={c} value={c}>{num(c)}</option>)}
+          </select>
+        </label>
+        <label className={label}>{t("school.hw.subject")}
+          <select value={value.subjectId} className={pickInput}
+            onChange={(e) => onChange({ ...value, subjectId: e.target.value, chapter: "" })}>
+            <option value="">{t(all ? "school.bank.allSubjects" : "school.bank.pickSubject")}</option>
+            {list.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+          </select>
+        </label>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className={label}>{t("school.bank.chapter")}
+          <select value={inList ? value.chapter : ""} className={pickInput} disabled={!value.subjectId && !all}
+            onChange={(e) => { onChange({ ...value, chapter: e.target.value }); if (e.target.value) onPickChapter?.(e.target.value); }}>
+            <option value="">{t(chapters.length ? (all ? "school.bank.allChapters" : "school.bank.pickChapter") : "school.bank.noChaptersYet")}</option>
+            {chapters.map((c) => (
+              <option key={c.name} value={c.name}>
+                {c.name} ({t("school.bank.chapterCounts", { own: num(c.own), rbc: num(c.rbc) })})
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={label}>{t("school.bank.chapterType")}
+          <input value={inList ? "" : value.chapter} maxLength={150} className={pickInput} disabled={!value.subjectId && !all}
+            placeholder={t("school.bank.chapterTypeHint")}
+            onChange={(e) => onChange({ ...value, chapter: e.target.value })} />
+        </label>
+      </div>
     </div>
   );
 }

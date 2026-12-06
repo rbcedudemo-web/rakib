@@ -37,7 +37,7 @@ export default async function SchoolHome() {
       </section>
       <section id="homework" className="space-y-3">
         <h1 className="text-xl font-bold text-neutral-900">{t("school.hw.title.list")}</h1>
-        <HomeworkBuilder subjects={catalog.subjects.filter((s) => s.is_active)} chapters={catalog.chapters} />
+        <HomeworkBuilder subjects={catalog.subjects.filter((s) => s.is_active)} />
         {rows.length === 0 ? (
           <Card className="text-neutral-600">{t("school.hw.empty")}</Card>
         ) : (

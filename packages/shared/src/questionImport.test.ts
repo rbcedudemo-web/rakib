@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseQuestionText, sectionHeading } from "./questionImport";
+import { classFromText, parseQuestionText, sectionHeading, splitImportSections, subjectKey } from "./questionImport";
 
 const sample = `
 ১. 'পদ্ম' শব্দের উচ্চারণ কোনটি?
@@ -118,5 +118,48 @@ describe("parseQuestionText with creative / written questions", () => {
     expect(sectionHeading("বহুনির্বাচনি প্রশ্ন")).toBe("mcq");
     expect(sectionHeading("Multiple choice questions:")).toBe("mcq");
     expect(sectionHeading("নিচের লিখিত অংশটি পড়ে প্রশ্নের উত্তর দাও")).toBeNull();
+  });
+});
+
+describe("splitImportSections", () => {
+  it("keeps one section when the file has no class/subject/chapter lines", () => {
+    const s = splitImportSections("১. প্রশ্ন?\nক) a\nখ) b\nগ) c\nঘ) d\nউত্তর: ক");
+    expect(s).toHaveLength(1);
+    expect(s[0]).toMatchObject({ classLevel: null, subject: null, chapter: null });
+  });
+  it("splits by chapter lines and carries class and subject", () => {
+    const s = splitImportSections(
+      "শ্রেণি: নবম\nবিষয়: বাংলা ১ম পত্র\nঅধ্যায়: প্রথম অধ্যায়\n১. ক?\nক) ১\nখ) ২\nউত্তর: ক\n\nঅধ্যায়: দ্বিতীয় অধ্যায়\n১. খ?\nক) ১\nখ) ২\nউত্তর: খ",
+    );
+    expect(s).toHaveLength(2);
+    expect(s[0]).toMatchObject({ classLevel: 9, subject: "বাংলা ১ম পত্র", chapter: "প্রথম অধ্যায়" });
+    expect(s[1]).toMatchObject({ classLevel: 9, subject: "বাংলা ১ম পত্র", chapter: "দ্বিতীয় অধ্যায়" });
+    expect(parseQuestionText(s[1]!.text)[0]!.prompt).toBe("খ?");
+  });
+  it("a new subject clears the chapter, and each chapter starts with MCQs", () => {
+    const s = splitImportSections("বিষয়: গণিত\nঅধ্যায়: ১\nসৃজনশীল প্রশ্ন\n১. প্রশ্ন\nউত্তর:\nউত্তর লেখা\nঅধ্যায়: ২\n১. আরেকটি\nউত্তর:\nআরও");
+    expect(s[1]!.chapter).toBe("২");
+    expect(parseQuestionText(s[0]!.text)[0]!.type).toBe("written");
+    expect(parseQuestionText(s[1]!.text)[0]!.type).toBe("mcq");
+    expect(splitImportSections("অধ্যায়: ১\n১. a\nবিষয়: বাংলা\n১. b")[1]!.chapter).toBeNull();
+  });
+  it("reads class numbers and words", () => {
+    expect(classFromText("৯")).toBe(9);
+    expect(classFromText("Class 10")).toBe(10);
+    expect(classFromText("দশম শ্রেণি")).toBe(10);
+    expect(classFromText("৫")).toBeNull();
+  });
+  it("matches subject names loosely", () => {
+    expect(subjectKey("বাংলা ১ম পত্র")).toBe(subjectKey("বাংলা প্রথম পত্র"));
+    expect(subjectKey("বাংলা ২য় পত্র")).toBe(subjectKey("বাংলা দ্বিতীয় পত্র"));
+    expect(subjectKey("বাংলা ১ম পত্র (বাংলা ভার্সন)")).toBe(subjectKey("বাংলা ১ম পত্র"));
+  });
+});
+
+describe("both spellings of য়", () => {
+  it("reads বিষয় / অধ্যায় written either way", () => {
+    const s = splitImportSections("বিষয়: গণিত\nঅধ্যায়: এক\n১. a\nক) ১\nখ) ২\nউত্তর: ক");
+    expect(s[0]).toMatchObject({ subject: "গণিত", chapter: "এক" });
+    expect(subjectKey("বাংলা ২য় পত্র")).toBe(subjectKey("বাংলা দ্বিতীয় পত্র"));
   });
 });

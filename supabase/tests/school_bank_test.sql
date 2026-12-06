@@ -103,7 +103,21 @@ select pg_temp.refused($$select public.save_homework_ai_mark((select v from ids 
 select pg_temp.act_as('00000000-0000-0000-0000-0000000000d3');
 select pg_temp.check((select count(*) = 2 from jsonb_array_elements(public.school_rbc_bank(9::smallint, (select v from ids where k = 'subj')))), 'the RBC bank lists the lesson questions of the subject');
 select pg_temp.check((select count(*) = 1 from jsonb_array_elements(public.school_rbc_bank(9::smallint, null, null, 'পদ্ম'))), 'the RBC bank is searchable by keyword');
-select pg_temp.check((select count(*) = 2 from jsonb_array_elements(public.school_rbc_bank(9::smallint, null, (select v from ids where k = 'ch')))), 'the RBC bank filters by chapter');
+select pg_temp.check((select count(*) = 2 from jsonb_array_elements(public.school_rbc_bank(9::smallint, null, 'প্রথম অধ্যায়: উচ্চারণ'))), 'the RBC bank filters by chapter name');
+select pg_temp.check((select count(*) = 2 from jsonb_array_elements(public.school_rbc_bank(9::smallint, null, 'উচ্চারণ'))), 'part of the chapter name is enough');
+select pg_temp.check((select count(*) = 2 from jsonb_array_elements(public.school_bank(9::smallint, (select v from ids where k = 'subj'), 'নিজের'))), 'the school bank filters by a typed chapter');
+select pg_temp.check((select count(*) = 1 from jsonb_array_elements(public.school_bank(9::smallint, null, 'প্রথম অধ্যায়'))), 'the school bank filters by an RBC chapter');
+create temp table chs as select public.school_chapters(9::smallint, (select v from ids where k = 'subj')) as c;
+select pg_temp.check((select jsonb_array_length(c) = 2 from chs), 'the chapter list has the RBC chapter and the typed one');
+select pg_temp.check((select c -> 0 ->> 'name' = 'প্রথম অধ্যায়: উচ্চারণ' and (c -> 0 ->> 'rbc')::int = 2 and (c -> 0 ->> 'own')::int = 1 from chs), 'RBC chapters come first, with both banks'' counts');
+select pg_temp.check((select c -> 1 ->> 'name' = 'নিজের অধ্যায়' and (c -> 1 ->> 'own')::int = 2 and (c -> 1 ->> 'rbc')::int = 0 from chs), 'the typed chapter shows its own questions');
+insert into ids values ('q3', public.save_school_question(null, jsonb_build_object(
+  'class_id', 9, 'subject_id', (select v from ids where k = 'subj'), 'chapter', ' প্রথম অধ্যায়: উচ্চারণ ',
+  'type', 'mcq', 'prompt', 'টাইপ করা অধ্যায়', 'options', jsonb_build_array('ক', 'খ'), 'correct_index', 0)));
+reset role;
+select pg_temp.check((select chapter_id = (select v from ids where k = 'ch') and chapter is null from public.school_questions where id = (select v from ids where k = 'q3')), 'a typed RBC chapter name is saved as that chapter');
+delete from public.school_questions where id = (select v from ids where k = 'q3');
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000d3');
 select pg_temp.check((select (e ->> 'marks')::numeric = 10 and e ->> 'model_answer' is not null from jsonb_array_elements(public.school_rbc_bank(9::smallint)) e where e ->> 'type' = 'written'), 'teachers see the model answer and the full marks from the marking form');
 
 -- give homework from both banks plus a typed question
@@ -116,6 +130,10 @@ insert into ids values ('hw', public.give_homework(jsonb_build_object(
     jsonb_build_object('source', 'rbc', 'id', (select v from ids where k = 'rbc_cq')),
     jsonb_build_object('source', 'own', 'id', (select v from ids where k = 'q2'), 'marks', 5),
     jsonb_build_object('source', 'new', 'prompt', 'নিজের ভাষায় একটি অনুচ্ছেদ লেখো।', 'marks', 4)))));
+insert into ids values ('hw2', public.give_homework(jsonb_build_object('class_id', 9, 'subject_id', (select v from ids where k = 'subj'),
+  'chapter', 'নিজের অধ্যায়', 'title', 'নিজের অধ্যায়', 'due_at', now() + interval '1 day',
+  'items', jsonb_build_array(jsonb_build_object('source', 'own', 'id', (select v from ids where k = 'q1'))))));
+select pg_temp.check((select public.homework_view((select v from ids where k = 'hw2')) -> 'homework' ->> 'chapter' = 'নিজের অধ্যায়'), 'a typed chapter is kept on the homework');
 reset role;
 select pg_temp.check((select total_marks = 1 + 2 + 10 + 5 + 4 and subject_id is not null from public.homework where id = (select v from ids where k = 'hw')), 'full marks are the sum of the question marks');
 select pg_temp.act_as('00000000-0000-0000-0000-0000000000d3');

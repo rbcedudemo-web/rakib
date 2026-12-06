@@ -2,13 +2,14 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { optionLetter, parseQuestionText, toBanglaDigits, type ImportBlock, type MessageKey } from "@rupshi/shared";
+import { optionLetter, toBanglaDigits, type MessageKey } from "@rupshi/shared";
 import { useT } from "@/lib/i18n-client";
 import { cn } from "@/lib/cn";
 import { Badge, Button, Card } from "@/components/ui";
-import { pickInput, SubjectPicker, type SubjectPick, type PickChapter, type PickSubject } from "@/components/school/SubjectPicker";
-import { deleteSchoolQuestion, importSchoolQuestions, saveSchoolQuestion, type QuestionInput } from "@/lib/school/bank-actions";
+import { pickInput, SubjectPicker, type SubjectPick, type PickSubject } from "@/components/school/SubjectPicker";
+import { deleteSchoolQuestion, saveSchoolQuestion, type QuestionInput } from "@/lib/school/bank-actions";
 import type { BankQuestion } from "@/lib/school/types";
+import { ImportForm } from "./ImportForm";
 
 const label = "block space-y-1 text-sm font-semibold text-neutral-800";
 
@@ -19,10 +20,10 @@ function Msg({ m }: { m: { ok: boolean; key: MessageKey; n?: number } | null }) 
   return <p role={m.ok ? "status" : "alert"} className={cn("text-sm font-semibold", m.ok ? "text-primary-700" : "text-accent-700")}>{t(m.key, { n })}</p>;
 }
 
-type Filter = { classId: number; subjectId: string; chapterId: string; q: string };
+type Filter = { classId: number; subjectId: string; chapter: string; q: string };
 
-export function BankClient({ subjects, chapters, filter, questions }: {
-  subjects: PickSubject[]; chapters: PickChapter[]; filter: Filter; questions: BankQuestion[];
+export function BankClient({ subjects, filter, questions }: {
+  subjects: PickSubject[]; filter: Filter; questions: BankQuestion[];
 }) {
   const { t, locale } = useT();
   const router = useRouter();
@@ -33,17 +34,19 @@ export function BankClient({ subjects, chapters, filter, questions }: {
   const go = (f: Filter) => {
     const p = new URLSearchParams({ class: String(f.classId) });
     if (f.subjectId) p.set("subject", f.subjectId);
-    if (f.chapterId) p.set("chapter", f.chapterId);
+    if (f.chapter.trim()) p.set("chapter", f.chapter.trim());
     if (f.q.trim()) p.set("q", f.q.trim());
     router.push(`/school/questions?${p.toString()}`);
   };
-  const pick: SubjectPick = { classId: filter.classId, subjectId: filter.subjectId, chapterId: filter.chapterId };
+  const [pick, setPick] = useState<SubjectPick>({ classId: filter.classId, subjectId: filter.subjectId, chapter: filter.chapter });
   const mcq = questions.filter((x) => x.type === "mcq").length;
 
   return (
     <div className="space-y-4">
       <Card className="space-y-3">
-        <SubjectPicker subjects={subjects} chapters={chapters} value={pick} all onChange={(v) => go({ ...v, q })} />
+        <SubjectPicker subjects={subjects} value={pick} all
+          onChange={(v) => { setPick(v); if (v.classId !== pick.classId || v.subjectId !== pick.subjectId) go({ ...v, q }); }}
+          onPickChapter={(name) => go({ ...pick, chapter: name, q })} />
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); go({ ...pick, q }); }}>
           <input value={q} onChange={(e) => setQ(e.target.value)} maxLength={80} placeholder={t("school.bank.searchPlaceholder")} className={pickInput} />
           <Button type="submit" variant="secondary">{t("school.bank.search")}</Button>
@@ -55,10 +58,10 @@ export function BankClient({ subjects, chapters, filter, questions }: {
         <Button type="button" variant="secondary" onClick={() => setOpen(open === "import" ? null : "import")}>📄 {t("school.bank.import")}</Button>
       </div>
       {open === "add" && (
-        <QuestionForm subjects={subjects} chapters={chapters} start={pick} onDone={() => { setOpen(null); router.refresh(); }} onCancel={() => setOpen(null)} />
+        <QuestionForm subjects={subjects} start={pick} onDone={() => { setOpen(null); router.refresh(); }} onCancel={() => setOpen(null)} />
       )}
       {open === "import" && (
-        <ImportForm subjects={subjects} chapters={chapters} start={pick} onDone={() => router.refresh()} onCancel={() => setOpen(null)} />
+        <ImportForm subjects={subjects} start={pick} onDone={() => router.refresh()} onCancel={() => setOpen(null)} />
       )}
 
       <p className="text-sm font-semibold text-neutral-700">
@@ -71,8 +74,8 @@ export function BankClient({ subjects, chapters, filter, questions }: {
           {questions.map((x) => (
             <li key={x.id}>
               {editing === x.id ? (
-                <QuestionForm subjects={subjects} chapters={chapters} question={x}
-                  start={{ classId: x.class_id ?? filter.classId, subjectId: x.subject_id, chapterId: x.chapter_id ?? "" }}
+                <QuestionForm subjects={subjects} question={x}
+                  start={{ classId: x.class_id ?? filter.classId, subjectId: x.subject_id, chapter: x.chapter ?? "" }}
                   onDone={() => { setEditing(null); router.refresh(); }} onCancel={() => setEditing(null)} />
               ) : (
                 <QuestionCard q={x} onEdit={() => setEditing(x.id)} />
@@ -150,24 +153,12 @@ function QuestionCard({ q, onEdit }: { q: BankQuestion; onEdit: () => void }) {
   );
 }
 
-/** Chapter: one from the list, or typed when the subject has none that fits. */
-function ChapterText({ show, value, onChange }: { show: boolean; value: string; onChange: (v: string) => void }) {
-  const { t } = useT();
-  if (!show) return null;
-  return (
-    <label className={label}>{t("school.bank.chapterTyped")}
-      <input value={value} onChange={(e) => onChange(e.target.value)} maxLength={150} className={pickInput} />
-    </label>
-  );
-}
-
-function QuestionForm({ subjects, chapters, start: initial, question, onDone, onCancel }: {
-  subjects: PickSubject[]; chapters: PickChapter[]; start: SubjectPick; question?: BankQuestion; onDone: () => void; onCancel: () => void;
+function QuestionForm({ subjects, start: initial, question, onDone, onCancel }: {
+  subjects: PickSubject[]; start: SubjectPick; question?: BankQuestion; onDone: () => void; onCancel: () => void;
 }) {
   const { t, locale } = useT();
   const num = (n: number) => (locale === "bn" ? toBanglaDigits(n) : String(n));
   const [pick, setPick] = useState<SubjectPick>(initial);
-  const [chapter, setChapter] = useState(question && !question.chapter_id ? question.chapter ?? "" : "");
   const [type, setType] = useState<"mcq" | "written">(question?.type ?? "mcq");
   const [lang, setLang] = useState<"bn" | "en">(question?.language ?? (locale === "en" ? "en" : "bn"));
   const [prompt, setPrompt] = useState(question?.prompt ?? "");
@@ -182,7 +173,7 @@ function QuestionForm({ subjects, chapters, start: initial, question, onDone, on
   const save = () => run(async () => {
     if (!pick.subjectId) { setMsg({ ok: false, key: "school.error.subject" }); return; }
     const input: QuestionInput = {
-      classId: pick.classId, subjectId: pick.subjectId, chapterId: pick.chapterId || null, chapter: pick.chapterId ? "" : chapter,
+      classId: pick.classId, subjectId: pick.subjectId, chapterId: null, chapter: pick.chapter,
       type, prompt, language: lang, explanation,
       ...(type === "mcq" ? { options, correctIndex: Number(correct) } : { modelAnswer, rubric, marks: Number(marks) }),
     };
@@ -193,8 +184,7 @@ function QuestionForm({ subjects, chapters, start: initial, question, onDone, on
   return (
     <Card className="space-y-3 border-primary-600">
       <h2 className="text-lg font-bold text-neutral-900">{t(question ? "school.bank.edit" : "school.bank.add")}</h2>
-      <SubjectPicker subjects={subjects} chapters={chapters} value={pick} onChange={setPick} />
-      <ChapterText show={!!pick.subjectId && !pick.chapterId} value={chapter} onChange={setChapter} />
+      <SubjectPicker subjects={subjects} value={pick} onChange={setPick} />
       <div className="grid gap-3 sm:grid-cols-2">
         <label className={label}>{t("admin.qbank.field.type")}
           <select value={type} onChange={(e) => setType(e.target.value as "mcq" | "written")} className={pickInput}>
@@ -256,94 +246,3 @@ function QuestionForm({ subjects, chapters, start: initial, question, onDone, on
   );
 }
 
-/** Many questions from a Word file or pasted text: the same format as the RBC admin's question import. */
-function ImportForm({ subjects, chapters, start: initial, onDone, onCancel }: {
-  subjects: PickSubject[]; chapters: PickChapter[]; start: SubjectPick; onDone: () => void; onCancel: () => void;
-}) {
-  const { t, locale } = useT();
-  const num = (n: number) => (locale === "bn" ? toBanglaDigits(n) : String(n));
-  const [pick, setPick] = useState<SubjectPick>(initial);
-  const [chapter, setChapter] = useState("");
-  const [lang, setLang] = useState<"bn" | "en">(locale === "en" ? "en" : "bn");
-  const [text, setText] = useState("");
-  const [blocks, setBlocks] = useState<ImportBlock[] | null>(null);
-  const [msg, setMsg] = useState<{ ok: boolean; key: MessageKey; n?: number } | null>(null);
-  const [pending, run] = useTransition();
-  const good = (blocks ?? []).filter((b) => b.question);
-  const goodMcq = good.filter((b) => b.type === "mcq").length;
-
-  const readWord = async (file: File | undefined) => {
-    if (!file) return;
-    setMsg(null);
-    try {
-      const mammoth = await import("mammoth");
-      const { value } = await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
-      setText(value);
-      setBlocks(parseQuestionText(value));
-    } catch {
-      setMsg({ ok: false, key: "admin.import.error.word" });
-    }
-  };
-  const save = () => run(async () => {
-    if (!pick.subjectId) { setMsg({ ok: false, key: "school.error.subject" }); return; }
-    const r = await importSchoolQuestions(
-      { classId: pick.classId, subjectId: pick.subjectId, chapterId: pick.chapterId || null, chapter: pick.chapterId ? "" : chapter, language: lang },
-      good.map((b) => ({
-        type: b.question!.type, prompt: b.question!.prompt, options: b.question!.options ?? [], correctIndex: b.question!.correctIndex ?? 0,
-        explanation: b.question!.explanation ?? "", modelAnswer: b.question!.modelAnswer ?? "", rubric: b.question!.rubric ?? "",
-      })),
-    );
-    if (!r.ok) { setMsg({ ok: false, key: r.error }); return; }
-    setMsg({ ok: true, key: "school.bank.imported", n: r.count ?? 0 });
-    setBlocks(null);
-    setText("");
-    onDone();
-  });
-
-  return (
-    <Card className="space-y-3 border-primary-600">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-bold text-neutral-900">{t("school.bank.import")}</h2>
-        <button type="button" className="text-sm font-semibold text-neutral-600 hover:underline" onClick={onCancel}>{t("school.cancel")}</button>
-      </div>
-      <p className="text-sm text-neutral-700">{t("school.bank.importNote")}</p>
-      <SubjectPicker subjects={subjects} chapters={chapters} value={pick} onChange={setPick} />
-      <ChapterText show={!!pick.subjectId && !pick.chapterId} value={chapter} onChange={setChapter} />
-      <label className={cn(label, "max-w-xs")}>{t("school.bank.language")}
-        <select value={lang} onChange={(e) => setLang(e.target.value as "bn" | "en")} className={pickInput}>
-          <option value="bn">বাংলা</option>
-          <option value="en">English</option>
-        </select>
-      </label>
-      <p className="text-sm text-neutral-700">{t("admin.import.textHint")}</p>
-      <p className="text-xs text-neutral-600">{t(lang === "en" ? "admin.import.rulesEn" : "admin.import.rules")} {t("admin.import.rulesWritten")}</p>
-      <label className="inline-flex min-h-11 cursor-pointer items-center rounded-[10px] border border-primary-600 px-4 text-sm font-semibold text-primary-700 hover:bg-primary-50">
-        📄 {t("admin.import.word")}
-        <input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" className="sr-only"
-          onChange={(e) => { void readWord(e.target.files?.[0]); e.target.value = ""; }} />
-      </label>
-      <textarea className={pickInput} rows={8} value={text} aria-label={t("admin.import.tab.text")}
-        onChange={(e) => { setText(e.target.value); setBlocks(null); }} />
-      <Button type="button" variant="secondary" disabled={!text.trim()} onClick={() => setBlocks(parseQuestionText(text))}>{t("admin.import.check")}</Button>
-      {blocks && (
-        <div className="space-y-2">
-          <p className="text-sm font-semibold text-neutral-800">
-            {t("admin.import.summary2", { mcq: num(goodMcq), written: num(good.length - goodMcq), bad: num(blocks.length - good.length) })}
-          </p>
-          <ol className="max-h-[50vh] space-y-2 overflow-y-auto pr-1">
-            {blocks.map((b) => (
-              <li key={b.index} className={cn("rounded-[10px] border p-2 text-sm", b.error ? "border-accent-600 bg-accent-50" : "border-neutral-200")}>
-                <p className="whitespace-pre-line font-semibold text-neutral-900">{num(b.index)}. {b.prompt || "—"}</p>
-                {b.error && <p className="mt-1 font-semibold text-accent-700">⚠ {t(`admin.import.error.${b.error}` as MessageKey)}</p>}
-              </li>
-            ))}
-          </ol>
-          <Button type="button" disabled={pending || good.length === 0} onClick={save}>
-            {pending ? t("admin.form.saving") : t("admin.import.save", { n: num(good.length) })}
-          </Button>
-        </div>
-      )}
-      <Msg m={msg} />
-    </Card>
-  );
-}

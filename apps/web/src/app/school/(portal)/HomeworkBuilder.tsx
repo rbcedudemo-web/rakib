@@ -6,7 +6,7 @@ import { toBanglaDigits, type MessageKey } from "@rupshi/shared";
 import { useT } from "@/lib/i18n-client";
 import { cn } from "@/lib/cn";
 import { Badge, Button, Card } from "@/components/ui";
-import { pickInput, SubjectPicker, useSubjectLabels, type PickChapter, type PickSubject, type SubjectPick } from "@/components/school/SubjectPicker";
+import { pickInput, SubjectPicker, useSubjectLabels, type PickSubject, type SubjectPick } from "@/components/school/SubjectPicker";
 import { giveHomework, searchBanks, type HomeworkItemInput } from "@/lib/school/bank-actions";
 import type { BankQuestion } from "@/lib/school/types";
 import { QuestionBody } from "./questions/BankClient";
@@ -26,13 +26,13 @@ type Picked = { key: string; source: "own" | "rbc" | "new"; q: Pick<BankQuestion
  * questions ticked from the school's own bank and the RBC bank, or typed. Without questions
  * it is the old kind: instructions only, full marks typed.
  */
-export function HomeworkBuilder({ subjects, chapters }: { subjects: PickSubject[]; chapters: PickChapter[] }) {
+export function HomeworkBuilder({ subjects }: { subjects: PickSubject[] }) {
   const { t, locale } = useT();
   const router = useRouter();
   const num = (n: number | string) => (locale === "bn" ? toBanglaDigits(n) : String(n));
   const subjectsOf = useSubjectLabels(subjects);
   const [open, setOpen] = useState(false);
-  const [pick, setPick] = useState<SubjectPick>({ classId: 9, subjectId: "", chapterId: "" });
+  const [pick, setPick] = useState<SubjectPick>({ classId: 9, subjectId: "", chapter: "" });
   const [title, setTitle] = useState("");
   const [instructions, setInstructions] = useState("");
   const [total, setTotal] = useState("10");
@@ -41,13 +41,6 @@ export function HomeworkBuilder({ subjects, chapters }: { subjects: PickSubject[
   const [error, setError] = useState<MessageKey | null>(null);
   const [pending, start] = useTransition();
 
-  const onPick = (v: SubjectPick) => {
-    if (v.chapterId !== pick.chapterId) {
-      const ch = chapters.find((c) => c.id === v.chapterId);
-      if (ch) setTitle(ch.title);
-    }
-    setPick(v);
-  };
   const toggle = (source: "own" | "rbc", q: BankQuestion) => {
     const key = `${source}:${q.id}`;
     setPicked((list) => list.some((p) => p.key === key)
@@ -67,7 +60,7 @@ export function HomeworkBuilder({ subjects, chapters }: { subjects: PickSubject[
       ? { source: "new", prompt: p.q.prompt, modelAnswer: p.q.model_answer ?? "", marks: Number(p.marks) }
       : { source: p.source, id: p.q.id, marks: Number(p.marks) });
     const r = await giveHomework({
-      classId: pick.classId, subjectId: pick.subjectId, subject: subjectName, chapterId: pick.chapterId || null,
+      classId: pick.classId, subjectId: pick.subjectId, subject: subjectName, chapter: pick.chapter,
       title, instructions, total: picked.length ? null : Number(total), due: when.toISOString(), items,
     });
     if (!r.ok) { setError(r.error); return; }
@@ -78,7 +71,7 @@ export function HomeworkBuilder({ subjects, chapters }: { subjects: PickSubject[
   return (
     <Card className="space-y-4">
       <h2 className="text-lg font-bold text-neutral-900">{t("school.hw.new")}</h2>
-      <SubjectPicker subjects={subjects} chapters={chapters} value={pick} onChange={onPick} />
+      <SubjectPicker subjects={subjects} value={pick} onChange={setPick} onPickChapter={(name) => setTitle(name)} />
       <label className={label}>{t("school.hw.title")}
         <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={150} placeholder={t("school.hw.titleHint")} className={pickInput} />
       </label>
@@ -155,29 +148,42 @@ function BankPanel({ title, source, pick, picked, onToggle }: {
   const num = (n: number) => (locale === "bn" ? toBanglaDigits(n) : String(n));
   const [q, setQ] = useState("");
   const [kind, setKind] = useState<"" | "mcq" | "written">("");
+  const chosen = picked.filter((p) => p.source === source).length;
   const [list, setList] = useState<BankQuestion[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [pending, start] = useTransition();
   const load = (text: string) => start(async () => {
-    const r = await searchBanks({ classId: pick.classId, subjectId: pick.subjectId, chapterId: pick.chapterId || null, q: text });
+    const r = await searchBanks({ classId: pick.classId, subjectId: pick.subjectId, chapter: pick.chapter, q: text });
     setFailed(!r);
     setList(r ? r[source] : []);
   });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { load(q); }, [pick.classId, pick.subjectId, pick.chapterId]);
+  // A picked chapter loads at once; a typed one after a short pause.
+  useEffect(() => {
+    const id = window.setTimeout(() => load(q), 450);
+    return () => window.clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pick.classId, pick.subjectId, pick.chapter]);
+  const all = list ?? [];
+  const nMcq = all.filter((x) => x.type === "mcq").length;
   const shown = (list ?? []).filter((x) => !kind || x.type === kind);
   return (
     <div className="space-y-2 rounded-[10px] border border-neutral-200 p-3">
-      <h3 className="font-bold text-neutral-900">{t(title)}</h3>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-bold text-neutral-900">{t(title)}</h3>
+        {chosen > 0 && <Badge tone="green">{t("school.hw.tickedN", { n: num(chosen) })}</Badge>}
+      </div>
+      <div role="tablist" className="flex flex-wrap gap-1.5">
+        {([["", "school.bank.allTypes", all.length], ["mcq", "admin.qbank.type.mcq", nMcq], ["written", "school.bank.typeWritten", all.length - nMcq]] as const).map(([k, key, n]) => (
+          <button key={k} type="button" role="tab" aria-selected={kind === k} onClick={() => setKind(k)}
+            className={cn("min-h-9 rounded-full border px-3 text-sm font-semibold",
+              kind === k ? "border-primary-600 bg-primary-600 text-white" : "border-neutral-300 text-neutral-700 hover:bg-neutral-50")}>
+            {t(key)} ({num(n)})
+          </button>
+        ))}
+      </div>
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); load(q); }}>
         <input value={q} onChange={(e) => setQ(e.target.value)} maxLength={80} placeholder={t("school.bank.searchPlaceholder")}
           className="min-w-0 flex-1 rounded-lg border border-neutral-300 bg-white px-2 py-1.5 text-sm" />
-        <select value={kind} onChange={(e) => setKind(e.target.value as "" | "mcq" | "written")} aria-label={t("admin.qbank.field.type")}
-          className="rounded-lg border border-neutral-300 bg-white px-2 py-1.5 text-sm">
-          <option value="">{t("school.bank.allTypes")}</option>
-          <option value="mcq">{t("admin.qbank.type.mcq")}</option>
-          <option value="written">{t("school.bank.typeWritten")}</option>
-        </select>
         <Button type="submit" variant="secondary">{t("school.bank.search")}</Button>
       </form>
       {pending && <p className="text-sm text-neutral-500">{t("school.bank.loading")}</p>}

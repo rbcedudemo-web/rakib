@@ -95,14 +95,28 @@ export async function deleteSchoolQuestion(questionId: string): Promise<BankResu
   return { ok: true };
 }
 
-export interface BankFilter { classId: number; subjectId?: string | null; chapterId?: string | null; q?: string }
+export interface BankFilter { classId: number; subjectId?: string | null; chapter?: string; q?: string }
+
+export interface ChapterInfo { name: string; own: number; rbc: number }
+
+/** Every chapter name of a class + subject in both banks, with question counts (school staff). */
+export async function loadChapters(classId: number, subjectId: string | null): Promise<ChapterInfo[]> {
+  if (!Number.isInteger(classId) || classId < 6 || classId > 12) return [];
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("school_chapters", { p_class: classId, p_subject_id: id(subjectId) });
+  if (error) {
+    console.error("school_chapters failed", error);
+    return [];
+  }
+  return (data ?? []) as ChapterInfo[];
+}
 
 /** The homework form's two panels: the school's own bank and the RBC bank. */
 export async function searchBanks(f: BankFilter): Promise<{ own: BankQuestion[]; rbc: BankQuestion[] } | null> {
   const session = await getSession();
   if (!session || !["school_admin", "school_teacher"].includes(session.profile.role)) return null;
   const supabase = await createClient();
-  const args = { p_class: f.classId, p_subject_id: id(f.subjectId), p_chapter_id: id(f.chapterId), p_q: f.q?.slice(0, 80) || null };
+  const args = { p_class: f.classId, p_subject_id: id(f.subjectId), p_chapter: f.chapter?.trim().slice(0, 150) || null, p_q: f.q?.slice(0, 80) || null };
   const [own, rbc] = await Promise.all([supabase.rpc("school_bank", args), supabase.rpc("school_rbc_bank", args)]);
   if (own.error || rbc.error) {
     console.error("bank search failed", own.error ?? rbc.error);
@@ -115,7 +129,7 @@ export async function searchBanks(f: BankFilter): Promise<{ own: BankQuestion[];
 export interface HomeworkItemInput { source: "own" | "rbc" | "new"; id?: string; prompt?: string; modelAnswer?: string; marks?: number }
 
 export async function giveHomework(input: {
-  classId: number; subjectId: string | null; subject: string; chapterId: string | null; title: string;
+  classId: number; subjectId: string | null; subject: string; chapter: string; title: string;
   instructions: string; total: number | null; due: string; items: HomeworkItemInput[];
 }): Promise<BankResult> {
   const due = new Date(input.due);
@@ -126,7 +140,7 @@ export async function giveHomework(input: {
       class_id: input.classId,
       subject_id: id(input.subjectId),
       subject: input.subject,
-      chapter_id: id(input.chapterId),
+      chapter: input.chapter.trim().slice(0, 150) || null,
       title: input.title,
       instructions: input.instructions,
       total: input.total,
