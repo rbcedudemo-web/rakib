@@ -14,6 +14,7 @@ export default async function SchoolLayout({ children }: { children: ReactNode }
   const admin = profile.role === "school_admin";
   const items: { key: MessageKey; href: string }[] = [
     { key: "school.nav.dashboard", href: "/school" },
+    { key: "school.nav.bank", href: "/school/questions" },
     { key: "school.nav.students", href: "/school/students" },
     ...(admin ? [{ key: "school.nav.teachers" as MessageKey, href: "/school/teachers" }, { key: "school.nav.sms" as MessageKey, href: "/school/sms" }] : []),
   ];

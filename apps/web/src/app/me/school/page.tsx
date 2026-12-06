@@ -1,13 +1,16 @@
 import Link from "next/link";
-import { toBanglaDigits } from "@rupshi/shared";
+import { optionLetter, toBanglaDigits } from "@rupshi/shared";
 import { requireRole } from "@/lib/auth/guards";
 import { getT } from "@/lib/i18n-server";
 import { createClient } from "@/lib/supabase/server";
-import type { MyHomework } from "@/lib/school/types";
+import type { MyHomework, MyHomeworkItem } from "@/lib/school/types";
 import { Badge, Card } from "@/components/ui";
+import { AutoRefresh } from "@/components/ai/AutoRefresh";
 import { HomeworkAnswer } from "./HomeworkAnswer";
+import { HomeworkQuestions } from "./HomeworkQuestions";
 
 export const metadata = { title: "My School" };
+export const maxDuration = 60; // AI marks written answers right after they are sent
 
 /** আমার স্কুল: homework from the student's school (when the school is on the LMS). */
 export default async function MySchoolPage() {
@@ -19,9 +22,63 @@ export default async function MySchoolPage() {
   const [{ data: school }, { data: hw }] = await Promise.all([supabase.rpc("my_school"), supabase.rpc("my_homework")]);
   const s = (school ?? {}) as { name: string | null; registered: boolean };
   const list = (hw ?? []) as MyHomework[];
+  const paths = list.flatMap((h) => (h.items ?? []).flatMap((i) => i.image_paths));
+  const { data: signed } = paths.length ? await supabase.storage.from("answer-sheets").createSignedUrls(paths, 3600) : { data: [] };
+  const url = new Map<string, string>((signed ?? []).filter((x) => x.path && x.signedUrl).map((x) => [x.path as string, x.signedUrl as string]));
+  // AI marks written answers a few seconds after they are sent: refresh meanwhile.
+  const aiWaiting = list.some((h) => h.submitted_at && Date.now() - new Date(h.submitted_at).getTime() < 180_000
+    && (h.items ?? []).some((i) => i.status === "pending"));
+
+  /** A sent homework with questions: each answer with marks, advice and (after the due time) the right answer. */
+  const results = (items: MyHomeworkItem[]) => (
+    <ol className="space-y-2">
+      {items.map((it, i) => (
+        <li key={it.id} className="space-y-1 rounded-[10px] border border-neutral-200 p-3 text-sm">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <p className="whitespace-pre-line font-semibold text-neutral-900">{num(i + 1)}. {it.prompt}</p>
+            {it.status === "pending" ? <Badge tone="amber">{t("school.my.waiting")}</Badge>
+              : <Badge tone={it.got !== null && Number(it.got) >= Number(it.marks) ? "green" : "gray"}>{num(it.got ?? 0)}/{num(it.marks)}</Badge>}
+          </div>
+          {it.type === "mcq" ? (
+            <ul className="grid gap-0.5 sm:grid-cols-2">
+              {(it.options ?? []).map((o, j) => (
+                <li key={j} className={it.correct_index === j ? "font-semibold text-primary-700" : it.choice === j ? "font-semibold text-accent-700" : "text-neutral-700"}>
+                  {optionLetter(j, it.language)}) {o} {it.choice === j && `← ${t("school.my.yourAnswer")}`} {it.correct_index === j && "✓"}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <>
+              {it.answer_text && <p className="whitespace-pre-wrap rounded-lg bg-neutral-50 p-2 text-neutral-800">{it.answer_text}</p>}
+              {it.image_paths.length > 0 && (
+                <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                  {it.image_paths.map((p) => url.get(p) && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img key={p} src={url.get(p)} alt={t("school.hw.photo")} className="aspect-[3/4] w-full rounded-lg border border-neutral-200 object-cover" />
+                  ))}
+                </div>
+              )}
+              {it.points && it.points.length > 1 && (
+                <ul className="space-y-0.5 text-xs text-neutral-700">
+                  {it.points.map((p, j) => <li key={j}>{p.text}: <b>{num(p.awarded)}/{num(p.max)}</b>{p.comment ? ` · ${p.comment}` : ""}</li>)}
+                </ul>
+              )}
+              {it.feedback && (
+                <p className="rounded-lg bg-primary-50 p-2 text-neutral-800">
+                  <b>{it.status === "ai" ? `🤖 ${t("school.my.aiAdvice")}` : t("school.my.teacherAdvice")}:</b> {it.feedback}
+                </p>
+              )}
+            </>
+          )}
+          {it.explanation && <p className="text-xs text-neutral-600">💡 {it.explanation}</p>}
+        </li>
+      ))}
+    </ol>
+  );
 
   return (
     <main className="page max-w-3xl space-y-4 py-6">
+      {aiWaiting && <AutoRefresh everyMs={6000} forMs={150_000} />}
       <div>
         <h1 className="text-2xl font-bold text-neutral-900 sm:text-3xl">🏫 {t("home.lms")}</h1>
         <div className="mt-1 flex flex-wrap items-center gap-2 text-neutral-700">
@@ -47,9 +104,22 @@ export default async function MySchoolPage() {
                     : <Badge tone="gray">{t("school.hw.closed")}</Badge>}
                 </div>
                 <h2 className="text-lg font-bold text-neutral-900">{h.title}</h2>
+                {h.chapter && h.chapter !== h.title && <p className="text-xs text-neutral-500">{h.chapter}</p>}
                 {h.instructions && <p className="whitespace-pre-wrap text-neutral-800">{h.instructions}</p>}
                 <p className="text-sm text-neutral-600">{t("school.hw.total")}: {num(h.total_marks)} · {t("school.hw.due")}: {when.format(new Date(h.due_at))}</p>
-                {h.marks !== null ? (
+                {h.items?.length > 0 ? (
+                  h.submitted_at ? (
+                    <div className="space-y-2">
+                      {results(h.items)}
+                      {h.feedback && <p className="text-sm"><b>{t("school.hw.comment")}:</b> {h.feedback}</p>}
+                      {h.open && <p className="text-xs text-neutral-500">{t("school.my.answersAfterDue")}</p>}
+                    </div>
+                  ) : h.open ? (
+                    <HomeworkQuestions homeworkId={h.id} studentId={profile.id} items={h.items} />
+                  ) : (
+                    <p className="text-sm text-accent-700">{t("school.my.missed")}</p>
+                  )
+                ) : h.marks !== null ? (
                   <div className="space-y-1 rounded-lg bg-primary-50 p-3">
                     {h.answer_text && <p className="whitespace-pre-wrap text-sm text-neutral-800">{h.answer_text}</p>}
                     {h.feedback && <p className="text-sm"><b>{t("school.hw.comment")}:</b> {h.feedback}</p>}
