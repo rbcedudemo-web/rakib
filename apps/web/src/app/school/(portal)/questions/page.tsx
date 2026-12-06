@@ -13,12 +13,12 @@ export default async function SchoolQuestionsPage({ searchParams }: { searchPara
   const { t } = await getT();
   const classId = Math.min(12, Math.max(6, Number(sp.class) || 9));
   const subjectId = sp.subject && isUuid(sp.subject) ? sp.subject : "";
-  const chapterId = sp.chapter && isUuid(sp.chapter) ? sp.chapter : "";
+  const chapter = (sp.chapter ?? "").slice(0, 150);
   const q = (sp.q ?? "").slice(0, 80);
   const supabase = await createClient();
-  const [{ subjects, chapters }, { data }] = await Promise.all([
+  const [{ subjects }, { data }] = await Promise.all([
     loadCatalog(),
-    supabase.rpc("school_bank", { p_class: classId, p_subject_id: subjectId || null, p_chapter_id: chapterId || null, p_q: q || null }),
+    supabase.rpc("school_bank", { p_class: classId, p_subject_id: subjectId || null, p_chapter: chapter.trim() || null, p_q: q || null }),
   ]);
   return (
     <main className="space-y-4">
@@ -28,8 +28,7 @@ export default async function SchoolQuestionsPage({ searchParams }: { searchPara
       </div>
       <BankClient
         subjects={subjects.filter((s) => s.is_active)}
-        chapters={chapters}
-        filter={{ classId, subjectId, chapterId, q }}
+        filter={{ classId, subjectId, chapter, q }}
         questions={(data ?? []) as BankQuestion[]}
       />
     </main>

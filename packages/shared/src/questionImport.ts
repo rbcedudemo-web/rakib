@@ -230,3 +230,69 @@ export function importBlockFromParts(
   if (!q) return { ...block, error: "sameOptions" };
   return { ...block, question: q };
 }
+
+// ------------------------------------------------- class / subject / chapter lines ----
+
+export interface ImportSection {
+  classLevel: number | null; // from a "শ্রেণি: ৯" line, else null (use the form)
+  subject: string | null; // from a "বিষয়: …" line
+  chapter: string | null; // from an "অধ্যায়: …" line
+  text: string; // the questions under these lines
+}
+
+const CLASS_LINE = /^\s*(?:শ্রেণি|শ্রেণী|ক্লাস|class)\s*[:：ঃ\-–]\s*(.+?)\s*$/iu;
+const YA = "(?:য়|য়)"; // য় is written two ways
+const SUBJECT_LINE = new RegExp(`^\\s*(?:বিষ${YA}|subject)\\s*[:：ঃ\\-–]\\s*(.+?)\\s*$`, "iu");
+const CHAPTER_LINE = new RegExp(`^\\s*(?:অধ্যা${YA}|chapter)\\s*[:：ঃ\\-–]\\s*(.+?)\\s*$`, "iu");
+
+/** "৯", "নবম", "9", "Class 9" → 9 (6 to 12), else null. */
+export function classFromText(s: string): number | null {
+  const words: Record<string, number> = { "ষষ্ঠ": 6, "সপ্তম": 7, "অষ্টম": 8, "নবম": 9, "দশম": 10, "একাদশ": 11, "দ্বাদশ": 12 };
+  for (const [w, n] of Object.entries(words)) if (s.includes(w)) return n;
+  const d = toAscii(s).match(/\d{1,2}/);
+  const n = d ? Number(d[0]) : NaN;
+  return n >= 6 && n <= 12 ? n : null;
+}
+
+/**
+ * Splits a Word file / pasted text at "শ্রেণি:", "বিষয়:" and "অধ্যায়:" lines. Each value
+ * holds until the next line of the same kind, so one file can hold many chapters. A file with
+ * none of these lines is one section that uses the class, subject and chapter picked in the form.
+ * Each section starts with MCQs; write "সৃজনশীল প্রশ্ন" again in each chapter that has them.
+ */
+export function splitImportSections(text: string): ImportSection[] {
+  const out: ImportSection[] = [];
+  let cur: ImportSection = { classLevel: null, subject: null, chapter: null, text: "" };
+  const flush = () => {
+    if (cur.text.trim()) out.push(cur);
+  };
+  for (const line of text.split(/\r?\n/)) {
+    const c = line.match(CLASS_LINE);
+    const s = line.match(SUBJECT_LINE);
+    const ch = line.match(CHAPTER_LINE);
+    if (c || s || ch) {
+      flush();
+      cur = {
+        classLevel: c ? classFromText(c[1]!) : cur.classLevel,
+        subject: s ? s[1]!.trim() : cur.subject,
+        chapter: ch ? ch[1]!.trim() : s || c ? null : cur.chapter,
+        text: "",
+      };
+      continue;
+    }
+    cur.text += line + "\n";
+  }
+  flush();
+  return out;
+}
+
+/** Loose match of a subject name typed in a file against the real names ("বাংলা ১ম পত্র" = "বাংলা প্রথম পত্র"). */
+export function subjectKey(s: string): string {
+  return toAscii(s)
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/প্রথম|1st|first/g, "1").replace(/দ্বিতী\u09AF\u09BC|2nd|second/g, "2")
+    .replace(/1\s*ম/g, "1").replace(/2\s*\u09AF\u09BC/g, "2")
+    .replace(/\(.*?\)/g, "")
+    .replace(/[\s.\-–_:ঃ]+/g, "");
+}
