@@ -2,6 +2,7 @@
 
 | Date | Decision | By |
 | --- | --- | --- |
+| 6 Dec 2026 | Reports: answer-sheet photos deleted after 30 days, results kept 365 days for student, teacher and admin; all can download Excel and PDF; parts named আমার দূরশিক্ষণ / আমার স্কুল | Rakib |
 | 5 Dec 2026 | Live class = Zoom/Meet-style room (teacher live, chat, students speak when the teacher allows), not YouTube; no recordings for students, RBC keeps them | Rakib |
 | 5 Dec 2026 | Teachers' portal shows the live schedule (own classes + who teaches what, when), set by admin | Rakib |
 | 5 Dec 2026 | Video rooms on LiveKit Cloud free Build plan (100ms and Daily.co both asked for a credit card; Rakib has only a debit card). No RBC recording for now | Rakib / Claude |

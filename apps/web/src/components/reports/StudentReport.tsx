@@ -5,16 +5,75 @@ import { createClient } from "@/lib/supabase/server";
 import { scoreText } from "@/lib/exam";
 import type { MyReportRow } from "@/lib/marking/types";
 import { cn } from "@/lib/cn";
-import { Badge, Card } from "@/components/ui";
+import { Badge, ButtonLink, Card } from "@/components/ui";
+
+type Part = "rbc" | "school";
+
+/** Excel (CSV file) and PDF (print page) for the same results. query: "", "?all=1" or "?lesson=<id>". */
+export function DownloadButtons({ query, t }: { query: string; t: Awaited<ReturnType<typeof getT>>["t"] }) {
+  return (
+    <span className="flex flex-wrap gap-2">
+      <ButtonLink href={`/reports/download${query}`} prefetch={false} variant="secondary">⬇ {t("report.download")}</ButtonLink>
+      <ButtonLink href={`/reports/print${query}`} prefetch={false} target="_blank" variant="secondary">⬇ {t("report.pdf")}</ButtonLink>
+    </span>
+  );
+}
+
+/** The two parts of a student's report, side by side as tabs: My Durshikkhon and My School. */
+function Tabs({ part, t }: { part: Part; t: Awaited<ReturnType<typeof getT>>["t"] }) {
+  const tab = (p: Part, label: string) => (
+    <Link
+      href={p === "rbc" ? "/reports" : "/reports?part=school"}
+      aria-current={part === p ? "page" : undefined}
+      className={cn(
+        "inline-flex min-h-11 flex-1 items-center justify-center rounded-[10px] px-4 text-sm font-semibold sm:flex-none",
+        part === p ? "bg-primary-600 text-white" : "bg-white text-neutral-700 ring-1 ring-neutral-200 hover:ring-primary-600",
+      )}
+    >
+      {label}
+    </Link>
+  );
+  return (
+    <nav className="flex gap-2" aria-label={t("report.title")}>
+      {tab("rbc", t("home.rbcSubjects"))}
+      {tab("school", t("home.lms"))}
+    </nav>
+  );
+}
+
+/** The school part: filled by the school LMS; until a school joins it says so. */
+async function SchoolReport({ schoolName }: { schoolName: string | null }) {
+  const { t } = await getT();
+  return (
+    <Card className="space-y-2">
+      {schoolName ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-semibold text-neutral-900">{schoolName}</span>
+          <Badge tone="amber">{t("home.lmsUnregistered")}</Badge>
+        </div>
+      ) : (
+        <p className="text-neutral-700">
+          {t("home.lmsNoSchool")}{" "}
+          <Link href="/me/settings" className="font-semibold text-primary-700 hover:underline">{t("report.school.settings")}</Link>
+        </p>
+      )}
+      <p className="text-sm text-neutral-600">{t("report.school.later")}</p>
+    </Card>
+  );
+}
 
 /** A student's own results: totals, then one card per lesson grouped by subject. */
-export async function StudentReport() {
+export async function StudentReport({ part = "rbc", schoolName = null }: { part?: Part; schoolName?: string | null }) {
   const { t, locale } = await getT();
   const num = (n: number | string) => (locale === "bn" ? toBanglaDigits(n) : String(n));
   const date = new Intl.DateTimeFormat(locale === "bn" ? "bn-BD" : "en-GB", { day: "numeric", month: "short", timeZone: "Asia/Dhaka" });
   const supabase = await createClient();
-  const { data } = await supabase.rpc("my_report");
+  const [{ data }, { data: keep }, { data: photoKeep }] = await Promise.all([
+    supabase.rpc("my_report"), supabase.rpc("report_keep_days"), supabase.rpc("photo_keep_days"),
+  ]);
   const rows = (data ?? []) as MyReportRow[];
+  const keepDays = Number(keep ?? 365);
+  const photoDays = Number(photoKeep ?? 30);
 
   const attempts = rows.reduce((s, r) => s + Number(r.attempts), 0);
   const pcts = rows.map((r) => r.best_percent).filter((p): p is number => p !== null);
@@ -27,6 +86,15 @@ export async function StudentReport() {
         <h1 className="text-2xl font-bold text-neutral-900 sm:text-3xl">{t("report.title")}</h1>
         <p className="mt-1 text-sm text-neutral-600">{t("report.note")}</p>
       </div>
+      <Tabs part={part} t={t} />
+      {part === "school" ? (
+        <SchoolReport schoolName={schoolName} />
+      ) : (
+      <>
+      <Card className="flex flex-wrap items-center justify-between gap-3 border border-highlight-200 bg-highlight-50 p-4">
+        <p className="text-sm text-neutral-800">{t("report.keep", { photos: num(photoDays), days: num(keepDays) })}</p>
+        {rows.length > 0 && <DownloadButtons query="" t={t} />}
+      </Card>
       {rows.length === 0 ? (
         <Card className="text-neutral-600">{t("report.empty")}</Card>
       ) : (
@@ -77,6 +145,8 @@ export async function StudentReport() {
             </section>
           ))}
         </>
+      )}
+      </>
       )}
     </main>
   );

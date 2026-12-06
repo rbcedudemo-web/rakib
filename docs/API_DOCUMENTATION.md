@@ -96,5 +96,14 @@ the microphone only, hand put down), `dismissHand(id, identity)`, `endLive(id)` 
 Chat is reliable data on topic `chat`; a raised hand is the participant attribute `hand = "1"`.
 Admin actions: `saveLiveClass`, `deleteLiveClass`. No recordings for now.
 
+## Reports (D10)
+Settings: `photo_keep_days` (30), `report_keep_days` (365). RPCs: `report_keep_days()`, `photo_keep_days()`,
+`report_cutoff()`, `my_report_attempts()` (student's exams in the window). `my_report`, `results_overview`,
+`lesson_results` show only the window. Server only (service role): `old_report_photos()`,
+`clear_old_report_photos(paths)`, `purge_old_reports()`.
+Web: `GET /reports/download` (CSV) and `/reports/print` (PDF via print), each with no query (own results),
+`?all=1` (staff overview) or `?lesson=<id>` (staff, one lesson). `GET /api/cron/purge-reports` (Vercel Cron, daily
+21:00 UTC; checks `CRON_SECRET` when set): removes old photos from storage, then deletes exams past the year.
+
 ## Planned
 Android app (PR #7) last.

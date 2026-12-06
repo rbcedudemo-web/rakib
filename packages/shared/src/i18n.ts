@@ -795,6 +795,20 @@ const bn = {
   "teacher.live.time": "সময়",
   "teacher.live.you": "আপনি",
   "teacher.live.cardNote": "আমার ক্লাস, আর কার কখন কোন ক্লাস",
+  "report.keep": "খাতার ছবি {photos} দিন পর মুছে যায় (নম্বর থেকে যায়)। ফলাফল {days} দিন রাখা হয়। দরকার হলে Excel বা PDF ডাউনলোড করে রাখুন।",
+  "report.download": "Excel ডাউনলোড",
+  "report.pdf": "PDF ডাউনলোড",
+  "report.print": "প্রিন্ট / PDF হিসেবে সেভ",
+  "report.printHint": "PDF বানাতে: প্রিন্ট বক্সে Destination বা প্রিন্টার হিসেবে \"Save as PDF\" বেছে Save চাপুন।",
+  "report.school.settings": "সেটিংসে যান",
+  "report.school.later": "আপনার স্কুল যুক্ত হলে স্কুলের হোমওয়ার্ক আর পরীক্ষার ফলাফল এখানে আলাদাভাবে দেখাবে।",
+  "report.csv.code": "আইডি",
+  "report.csv.max": "পূর্ণ নম্বর",
+  "report.csv.status": "অবস্থা",
+  "report.csv.subject": "বিষয়",
+  "report.csv.version": "ভার্সন",
+  "report.csv.date": "তারিখ ও সময়",
+  "report.csv.score": "প্রাপ্ত নম্বর",
 } as const;
 
 export type MessageKey = keyof typeof bn;
@@ -1592,6 +1606,20 @@ const en: Record<MessageKey, string> = {
   "teacher.live.time": "Time",
   "teacher.live.you": "you",
   "teacher.live.cardNote": "My classes, and who teaches which class when",
+  "report.keep": "Answer-sheet photos are deleted after {photos} days (marks stay). Results are kept for {days} days. Download Excel or PDF if you need them.",
+  "report.download": "Download Excel",
+  "report.pdf": "Download PDF",
+  "report.print": "Print / Save as PDF",
+  "report.printHint": "To make a PDF: in the print box choose \"Save as PDF\" as the destination or printer, then Save.",
+  "report.school.settings": "Go to Settings",
+  "report.school.later": "When your school joins, its homework and test results will show here, separately.",
+  "report.csv.code": "ID",
+  "report.csv.max": "Out of",
+  "report.csv.status": "Status",
+  "report.csv.subject": "Subject",
+  "report.csv.version": "Version",
+  "report.csv.date": "Date and time",
+  "report.csv.score": "Score",
 };
 
 export const messages: Record<Locale, Record<MessageKey, string>> = { bn, en };

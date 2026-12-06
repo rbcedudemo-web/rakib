@@ -143,7 +143,7 @@ export function Header({ user, notices = [] }: { user?: HeaderUser | null; notic
   useEffect(() => setMobileOpen(false), [pathname]);
 
   return (
-    <header className="sticky top-0 z-20 border-b border-neutral-200 bg-white/95 backdrop-blur">
+    <header className="site-header sticky top-0 z-20 border-b border-neutral-200 bg-white/95 backdrop-blur">
       <div className="page flex h-16 items-center gap-3">
         <button
           type="button"

@@ -41,6 +41,7 @@ export interface MyReportRow {
   best_max: number;
   best_percent: number | null;
   last_at: string;
+  first_at: string;
   last_attempt: string;
   pending: boolean;
 }
