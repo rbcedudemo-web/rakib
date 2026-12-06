@@ -34,7 +34,7 @@ export default async function EditLessonPage({ params }: { params: Promise<{ id:
     .maybeSingle<LessonDetail>();
   if (!lesson) notFound();
 
-  const { subjects, chapters } = await loadCatalog();
+  const { subjects, chapters, unlockPercent } = await loadCatalog();
   const subject = subjects.find((s) => s.id === lesson.subject_id);
 
   const media = supabase.storage.from(LESSON_FILES.note.bucket);
@@ -51,6 +51,7 @@ export default async function EditLessonPage({ params }: { params: Promise<{ id:
     <main>
       <LessonForm
         mode="edit"
+        unlockPercent={unlockPercent}
         lessonId={lesson.id}
         subjects={subjects}
         chapters={chapters}

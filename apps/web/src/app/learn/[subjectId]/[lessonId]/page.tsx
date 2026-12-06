@@ -101,7 +101,7 @@ export default async function LessonPage({ params }: { params: Promise<{ subject
                 <span className={cn("block text-xs", active ? "text-primary-100" : "text-neutral-500")}>
                   {l.is_unlocked
                     ? `${l.duration_seconds ? num(formatDuration(l.duration_seconds)) : "–"}${l.watched_percent > 0 ? ` · ${t("learn.watched", { p: num(Math.round(l.watched_percent)) })}` : ""}`
-                    : t("learn.locked")}
+                    : t("learn.locked", { p: num(unlockPercent) })}
                 </span>
               </span>
             </>
@@ -145,10 +145,11 @@ export default async function LessonPage({ params }: { params: Promise<{ subject
   ]);
   const youTubeId = lesson.video_url ? parseYouTubeId(lesson.video_url) : null;
   const exam = lesson.exam;
-  const [examStatus, tutor] = await Promise.all([
+  const [examStatus, tutor, attemptsPerDay] = await Promise.all([
     isStudent ? supabase.rpc("exam_status", { p_lesson_id: lessonId }).then(({ data }) => data as ExamStatus | null) : null,
     supabase.rpc("tutor_today", { p_lesson_id: lessonId }).then(({ data }) =>
       data as { used: number; limit: number | null; messages: TutorMessage[] } | null),
+    supabase.rpc("setting_int", { p_key: "exam_attempts_per_day", p_default: 3 }).then(({ data }) => Number(data) || 3),
   ]);
 
   return (
@@ -209,7 +210,7 @@ export default async function LessonPage({ params }: { params: Promise<{ subject
                 {t("learn.examInfo", { mcq: num(exam.mcq_count), written: num(exam.written_count), minutes: num(exam.duration_minutes) })}
               </p>
             )}
-            <p className="mt-1 text-xs text-neutral-500">{t("learn.examRules")}</p>
+            <p className="mt-1 text-xs text-neutral-500">{t("learn.examRules", { n: num(examStatus?.attempts_limit ?? attemptsPerDay) })}</p>
             {examStatus && (
               <div className="mt-2 space-y-0.5 text-sm">
                 <p className="text-neutral-700">

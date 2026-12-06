@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useActionState, useEffect, useState } from "react";
+import { toBanglaDigits } from "@rupshi/shared";
 import { useT } from "@/lib/i18n-client";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui";
@@ -10,8 +11,9 @@ import { loginAction, type LoginState } from "./actions";
 const input = "h-12 w-full rounded-[10px] border border-neutral-300 px-4 text-base focus:border-primary-500";
 const label = "mb-1 block text-sm font-semibold text-neutral-700";
 
-export function LoginForm({ configured, signedOut }: { configured: boolean; signedOut?: "device" | "blocked" | null }) {
-  const { t } = useT();
+export function LoginForm({ configured, signedOut, maxDevices = 2 }: { configured: boolean; signedOut?: "device" | "blocked" | null; maxDevices?: number }) {
+  const { t, locale } = useT();
+  const num = (n: number) => (locale === "bn" ? toBanglaDigits(n) : String(n));
   const [state, action, pending] = useActionState<LoginState, FormData>(loginAction, { mode: "password" });
   const [shownMode, setMode] = useState<"password" | "code">(state.mode);
   const [editingId, setEditingId] = useState(false);
@@ -34,7 +36,7 @@ export function LoginForm({ configured, signedOut }: { configured: boolean; sign
   return (
     <div className="space-y-4">
       {signedOut === "device" && (
-        <p className="rounded-lg bg-highlight-100 px-3 py-2 text-sm text-[#7a5300]">{t("login.signedOutDevice")}</p>
+        <p className="rounded-lg bg-highlight-100 px-3 py-2 text-sm text-[#7a5300]">{t("login.signedOutDevice", { n: num(maxDevices) })}</p>
       )}
       <div role="tablist" className="flex gap-1 rounded-xl bg-neutral-100 p-1">
         {tab("password", t("login.tab.password"))}
@@ -95,7 +97,7 @@ export function LoginForm({ configured, signedOut }: { configured: boolean; sign
 
         {showError && (
           <div role="alert" className="space-y-2 text-sm font-semibold text-accent-700">
-            <p>{t(state.error!)}</p>
+            <p>{t(state.error!, { n: num(state.devices?.length || maxDevices) })}</p>
             {state.devices && (
               <>
                 <ul className="list-disc pl-5 font-normal text-neutral-700">

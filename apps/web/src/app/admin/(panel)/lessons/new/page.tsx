@@ -7,7 +7,7 @@ export const metadata = { title: "Upload lesson" };
 
 export default async function NewLessonPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
-  const { subjects, chapters, examDefaults } = await loadCatalog();
+  const { subjects, chapters, examDefaults, unlockPercent } = await loadCatalog();
   const classId = CLASS_LEVELS.includes(Number(sp.class) as never) ? Number(sp.class) : 9;
   const version: Version = (VERSIONS as readonly string[]).includes(sp.version ?? "") ? (sp.version as Version) : "bangla";
   const subjectId = subjects.some((s) => s.id === sp.subject && s.class_id === classId && s.version === version) ? sp.subject! : "";
@@ -16,6 +16,7 @@ export default async function NewLessonPage({ searchParams }: { searchParams: Pr
     <main>
       <LessonForm
         mode="new"
+        unlockPercent={unlockPercent}
         lessonId={randomUUID()}
         subjects={subjects}
         chapters={chapters}

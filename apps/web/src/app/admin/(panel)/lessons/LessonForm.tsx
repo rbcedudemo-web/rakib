@@ -38,6 +38,8 @@ export interface LessonFormProps {
     transcript: string;
   };
   existing: { videoPath: string | null; videoUrl: string | null; noteUrl: string | null; hasTranscript: boolean };
+  /** Setting unlock_percent: the next lesson opens at this much watched. */
+  unlockPercent?: number;
 }
 
 const inputClass = "h-11 w-full rounded-[10px] border border-neutral-300 bg-white px-3 text-base focus:border-primary-500";
@@ -65,7 +67,7 @@ function Label({ text, htmlFor, children, error, hint }: {
   );
 }
 
-export function LessonForm({ mode, lessonId, subjects, chapters, initial, existing }: LessonFormProps) {
+export function LessonForm({ mode, lessonId, subjects, chapters, initial, existing, unlockPercent = 50 }: LessonFormProps) {
   const { t, locale } = useT();
   const router = useRouter();
   const num = (n: number | string) => (locale === "bn" ? toBanglaDigits(n) : String(n));
@@ -282,7 +284,7 @@ export function LessonForm({ mode, lessonId, subjects, chapters, initial, existi
                 className="block w-full text-sm file:mr-3 file:min-h-10 file:rounded-lg file:border-0 file:bg-primary-50 file:px-3 file:font-semibold file:text-primary-700" />
             </Label>
             <Label text={t("admin.form.duration")} htmlFor="duration" error={err("duration")}
-              hint={durationAuto && v.duration ? t("admin.form.durationAuto") : t("admin.form.durationHint")}>
+              hint={durationAuto && v.duration ? t("admin.form.durationAuto") : t("admin.form.durationHint", { p: num(unlockPercent) })}>
               <input id="duration" className={cn(inputClass, "max-w-40")} placeholder="12:34" value={v.duration}
                 onChange={(e) => { set("duration", e.target.value); setDurationAuto(false); }} />
             </Label>

@@ -1,5 +1,15 @@
 # Project Progress
 
+## 6 Dec 2026 — D12 Admin: students and settings
+Done
+- `/admin/students`: every student, newest first; filter by class, search by name, ID, mobile (Bangla digits
+  work) or school; class, version, group, school, packages with end dates, joined, exams, devices; switch an
+  account off/on (off also signs out of every device); "log out of all devices" for a lost phone; Excel/PDF
+  download of the filtered list (`/reports/download?students=1&class=..&q=..`).
+- `/admin/settings`: package lock on/off, package prices (আমার দূরশিক্ষণ, Live, SSC/HSC prep), daily limits
+  (exam attempts, AI Tutor questions, devices), lesson/exam defaults, class-change rule, keep days. Every value
+  is checked against its range in the database (`setting_rules()`); one wrong value saves nothing.
+- Texts that showed fixed numbers ("3 times a day", "2 devices", "50%", "7 days") now read the settings.
 ## 6 Dec 2026 — D11 School LMS demo (আমার স্কুল)
 Done
 - RBC admin `/admin/schools`: add/edit schools (on the LMS or not), add a school admin by name and mobile.

@@ -18,8 +18,10 @@ const LIVE: { key: MessageKey; href: string }[] = [
   { key: "admin.nav.teachers", href: "/admin/teachers" },
   { key: "admin.nav.schools", href: "/admin/schools" },
   { key: "admin.nav.subjects", href: "/admin/subjects" },
+  { key: "admin.nav.students", href: "/admin/students" },
+  { key: "admin.nav.settings", href: "/admin/settings" },
 ];
-const SOON: MessageKey[] = ["admin.nav.students", "admin.nav.settings"];
+const SOON: MessageKey[] = [];
 
 export function AdminNav() {
   const { t } = useT();
@@ -43,14 +45,14 @@ export function AdminNav() {
           </li>
         ))}
       </ul>
-      <div className="mt-4 hidden lg:block">
+      {SOON.length > 0 && <div className="mt-4 hidden lg:block">
         <div className="px-3 text-xs font-semibold uppercase tracking-wide text-neutral-400">{t("admin.nav.soon")}</div>
         <ul className="mt-1 space-y-1">
           {SOON.map((k) => (
             <li key={k} className="px-3 py-1.5 text-sm text-neutral-400">{t(k)}</li>
           ))}
         </ul>
-      </div>
+      </div>}
     </nav>
   );
 }

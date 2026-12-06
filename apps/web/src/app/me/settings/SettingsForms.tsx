@@ -49,8 +49,8 @@ export interface ClassStatus {
   tries_left?: number;
 }
 
-export function ClassChangeForm({ current, currentVersion, currentGroup, status, higher }: {
-  current: number; currentVersion: string; currentGroup: string; status: ClassStatus; higher: number[];
+export function ClassChangeForm({ current, currentVersion, currentGroup, status, higher, tries, blockDays }: {
+  current: number; currentVersion: string; currentGroup: string; status: ClassStatus; higher: number[]; tries: number; blockDays: number;
 }) {
   const { t, locale } = useT();
   const num = (n: number) => (locale === "bn" ? toBanglaDigits(n) : String(n));
@@ -81,7 +81,7 @@ export function ClassChangeForm({ current, currentVersion, currentGroup, status,
           if (!r.ok) return setMsg({ ok: false, text: t(r.error) });
           if (r.status === "pending") setMsg({ ok: true, text: t("settings.classSent") });
           else if (r.status === "same") setMsg({ ok: true, text: t("settings.classSame") });
-          else if (r.status === "warning") setMsg({ ok: false, text: t("settings.classWarning", { n: num(r.triesLeft ?? 0) }) });
+          else if (r.status === "warning") setMsg({ ok: false, text: t("settings.classWarning", { n: num(r.triesLeft ?? 0), days: num(blockDays) }) });
           else window.location.href = "/blocked";
         });
       }}>
@@ -104,7 +104,7 @@ export function ClassChangeForm({ current, currentVersion, currentGroup, status,
             </label>
           )}
         </div>
-        <p className="text-xs text-neutral-500">{t("settings.classRule", { n: num(status.tries_left ?? 3) })}</p>
+        <p className="text-xs text-neutral-500">{t("settings.classRule", { n: num(status.tries_left ?? tries), tries: num(tries), days: num(blockDays) })}</p>
         {higher.length === 0 && <p className="text-xs text-neutral-500">{t("settings.classTop")}</p>}
         <Button type="submit" disabled={pending}>{t("settings.classSend")}</Button>
         {msg && <Msg ok={msg.ok} text={msg.text} />}
