@@ -16,6 +16,7 @@ const LIVE: { key: MessageKey; href: string }[] = [
   { key: "admin.nav.classRequests", href: "/admin/class-requests" },
   { key: "admin.nav.notices", href: "/admin/notices" },
   { key: "admin.nav.teachers", href: "/admin/teachers" },
+  { key: "admin.nav.schools", href: "/admin/schools" },
   { key: "admin.nav.subjects", href: "/admin/subjects" },
 ];
 const SOON: MessageKey[] = ["admin.nav.students", "admin.nav.settings"];

@@ -1,5 +1,18 @@
 # Project Progress
 
+## 6 Dec 2026 — D11 School LMS demo (আমার স্কুল)
+Done
+- RBC admin `/admin/schools`: add/edit schools (on the LMS or not), add a school admin by name and mobile.
+- School portal `/school` (roles `school_admin`, `school_teacher`; none of RBC's staff rights): dashboard,
+  homework (give, edit, delete), one homework with every student of the class, answers and photos, marks and
+  comment; AI marking shown as a paid add-on with tickable points (off); students and results with Excel/PDF;
+  school admin adds teachers and sees the weekly guardian SMS text (demo, nothing is sent).
+- Student: settings pick the school from the LMS list or "Others"; home card আমার স্কুল opens `/me/school`
+  (homework, answer with text and up to 4 photos until the due time, marks and comment); Reports আমার স্কুল part
+  shows homework marks with Excel/PDF.
+- Retention: homework photos 30 days, homework 365 days (same clean-up as D10).
+Not yet: question bank for schools, guardian phone numbers, real SMS, school signup dropdown on the first form.
+
 ## 6 Dec 2026 — D10 Reports
 Done
 - `/reports` has two parts side by side: আমার দূরশিক্ষণ (My Durshikkhon: exam results) and আমার স্কুল

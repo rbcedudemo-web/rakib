@@ -1,6 +1,7 @@
 import type { MessageKey } from "./i18n";
 
-export type Role = "student" | "teacher" | "admin";
+/** school_admin and school_teacher belong to one school on the LMS (D11); they have none of RBC's staff rights. */
+export type Role = "student" | "teacher" | "admin" | "school_admin" | "school_teacher";
 
 export interface NavItem {
   key: MessageKey;
@@ -49,6 +50,20 @@ export const PROFILE_MENU: Record<Role, NavItem[]> = {
     { key: "profile.settings", href: "/teacher/settings" },
     { key: "profile.logout", href: "/logout" },
   ],
+  school_admin: [
+    { key: "school.nav.dashboard", href: "/school" },
+    { key: "school.nav.homework", href: "/school#homework" },
+    { key: "school.nav.students", href: "/school/students" },
+    { key: "school.nav.teachers", href: "/school/teachers" },
+    { key: "school.nav.sms", href: "/school/sms" },
+    { key: "profile.logout", href: "/logout" },
+  ],
+  school_teacher: [
+    { key: "school.nav.dashboard", href: "/school" },
+    { key: "school.nav.homework", href: "/school#homework" },
+    { key: "school.nav.students", href: "/school/students" },
+    { key: "profile.logout", href: "/logout" },
+  ],
   admin: [
     { key: "admin.title", href: "/admin" },
     { key: "admin.nav.lessons", href: "/admin/lessons" },
@@ -56,6 +71,7 @@ export const PROFILE_MENU: Record<Role, NavItem[]> = {
     { key: "admin.nav.marking", href: "/admin/marking" },
     { key: "admin.nav.results", href: "/admin/results" },
     { key: "admin.nav.teachers", href: "/admin/teachers" },
+    { key: "admin.nav.schools", href: "/admin/schools" },
     { key: "admin.nav.classRequests", href: "/admin/class-requests" },
     { key: "admin.nav.notices", href: "/admin/notices" },
     { key: "profile.logout", href: "/logout" },

@@ -105,5 +105,14 @@ Web: `GET /reports/download` (CSV) and `/reports/print` (PDF via print), each wi
 `?all=1` (staff overview) or `?lesson=<id>` (staff, one lesson). `GET /api/cron/purge-reports` (Vercel Cron, daily
 21:00 UTC; checks `CRON_SECRET` when set): removes old photos from storage, then deletes exams past the year.
 
+## School LMS (D11)
+Roles `school_admin`, `school_teacher` with `profiles.school_id`. Tables `schools` (public names), `homework`,
+`homework_submissions` (no direct grants). RPCs: student `set_my_school(id, name)`, `my_school()`, `my_homework()`,
+`submit_homework(id, text, paths)`; RBC admin `admin_schools()`, `save_school(id, name, district, registered)`;
+school staff `school_overview()`, `school_students()`, `school_homework()`, `save_homework(...)`,
+`delete_homework(id)`, `homework_view(id)`, `mark_homework(submission, marks, comment)`; storage policy
+`school_staff_sees(folder)`. Server actions `apps/web/src/lib/school/actions.ts` (accounts via service role).
+Downloads: `?school=1` (school staff), `?part=school` (student's homework marks).
+
 ## Planned
 Android app (PR #7) last.

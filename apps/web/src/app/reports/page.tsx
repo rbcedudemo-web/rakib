@@ -11,6 +11,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const { profile } = session;
   if (profile.role === "admin") redirect("/admin/results");
   if (profile.role === "teacher") redirect("/teacher/students");
+  if (profile.role === "school_admin" || profile.role === "school_teacher") redirect("/school/students");
   if (!profile.enrolled_at) redirect("/onboarding");
   const { part } = await searchParams;
   return <StudentReport part={part === "school" ? "school" : "rbc"} schoolName={profile.school_name ?? null} />;

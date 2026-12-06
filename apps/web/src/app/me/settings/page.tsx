@@ -13,9 +13,10 @@ export default async function SettingsPage() {
   const { profile } = await requireRole("student");
   const { t, locale } = await getT();
   const supabase = await createClient();
-  const [{ data: devices }, { data: status }] = await Promise.all([
+  const [{ data: devices }, { data: status }, { data: schools }] = await Promise.all([
     supabase.from("user_devices").select("id, device_id, label, last_seen_at").eq("user_id", profile.id).order("created_at"),
     supabase.rpc("my_class_status"),
+    supabase.from("schools").select("id, name").eq("is_registered", true).order("name").returns<{ id: string; name: string }[]>(),
   ]);
   const myDevice = (await cookies()).get(DEVICE_COOKIE)?.value;
   const dateFmt = new Intl.DateTimeFormat(locale === "bn" ? "bn-BD" : "en-GB", {
@@ -32,7 +33,7 @@ export default async function SettingsPage() {
       <Card id="school" className="space-y-3">
         <h2 className="text-lg font-bold text-neutral-900">{t("settings.school")}</h2>
         <p className="text-sm text-neutral-600">{t("settings.schoolNote")}</p>
-        <SchoolForm initial={profile.school_name ?? ""} />
+        <SchoolForm schools={schools ?? []} initialId={profile.school_id ?? null} initialName={profile.school_name ?? ""} />
       </Card>
 
       <Card id="class" className="space-y-3">

@@ -12,3 +12,13 @@ export async function requireRole(role: Role): Promise<Session> {
   if (role === "student" && !profile.enrolled_at) redirect("/onboarding");
   return session;
 }
+
+/** School LMS pages: a school admin or teacher of a school. adminOnly: the school admin only. */
+export async function requireSchoolStaff(adminOnly = false): Promise<Session> {
+  const session = await getSession();
+  if (!session) redirect("/login");
+  const { profile } = session;
+  const ok = adminOnly ? profile.role === "school_admin" : profile.role === "school_admin" || profile.role === "school_teacher";
+  if (!ok || !profile.school_id) redirect(homePathFor(profile));
+  return session;
+}

@@ -1,5 +1,11 @@
 # Test Report
 
+## 6 Dec 2026 — D11 School LMS
+| Check | Result |
+| --- | --- |
+| School database tests (`supabase/tests/school_test.sql`) | Passed: admin adds schools (no duplicates), everyone reads names, nobody else writes; school roles; students pick a listed school or "Others" and cannot edit the row; teacher sets homework (future due, class 6-12); student answers, edits until marked, photo path checked; other school's student and teacher are refused; RBC teacher is not school staff; photo access only for own school's students; marks within total; school admin sees all; retention of homework photos and old homework |
+| All other database tests, unit tests, typecheck, production build | Passed |
+
 ## 6 Dec 2026 — D10 Reports
 | Check | Result |
 | --- | --- |
