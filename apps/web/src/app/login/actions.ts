@@ -2,7 +2,7 @@
 
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { deviceLabel, isOtpShape, parseLoginId, passwordProblem, type LoginId, type MessageKey } from "@rupshi/shared";
+import { deviceLabel, isOtpShape, isUuid, parseLoginId, passwordProblem, type LoginId, type MessageKey } from "@rupshi/shared";
 import { isSupabaseConfigured } from "@/lib/env";
 import { AttemptLimiter, internalEmailFor, verifyDemoCode } from "@/lib/auth/demo-otp";
 import { decideDevice, DEVICE_COOKIE, DEVICE_COOKIE_MAX_AGE, isDeviceId, newDeviceId, type DeviceRow } from "@/lib/auth/devices";
@@ -28,12 +28,12 @@ const passwordLimiter = new AttemptLimiter(8, 10 * 60 * 1000);
 
 type Admin = ReturnType<typeof createAdminClient>;
 
-interface Account { id: string; role: string; is_active: boolean }
+interface Account { id: string; role: string; is_active: boolean; school_id?: string | null }
 
 async function findAccount(admin: Admin, id: LoginId): Promise<Account | null> {
   const { data, error } = await admin
     .from("profiles")
-    .select("id, role, is_active")
+    .select("id, role, is_active, school_id")
     .eq(id.kind === "phone" ? "phone" : "email", id.value)
     .limit(1)
     .maybeSingle<Account>();
@@ -101,7 +101,20 @@ export async function loginAction(prev: LoginState, form: FormData): Promise<Log
   const id = parseLoginId(rawId);
   if (!id) return { mode, step: "id", id: rawId, error: "login.error.id" };
   const replaceOldest = form.get("replace") === "1";
+  // The school login page (/school/login) sends the chosen school; the main page sends none.
+  const schoolPortal = form.get("portal") === "school";
+  const schoolId = String(form.get("school") ?? "");
+  if (schoolPortal && !isUuid(schoolId)) return { mode, step: mode === "code" ? "id" : undefined, id: rawId, error: "login.error.pickSchool" };
   const admin = createAdminClient();
+  /** School accounts sign in only on the school page, and only for their own school. */
+  const portalError = (account: Account | null): MessageKey | null => {
+    const isSchool = account?.role === "school_admin" || account?.role === "school_teacher";
+    if (schoolPortal) {
+      if (!account) return "login.error.noAccount";
+      return isSchool && account.school_id === schoolId ? null : "login.error.notThisSchool";
+    }
+    return isSchool ? "login.error.useSchoolLogin" : null;
+  };
 
   let result: { to: string } | { error: MessageKey; devices?: string[] };
   try {
@@ -113,6 +126,8 @@ export async function loginAction(prev: LoginState, form: FormData): Promise<Log
         passwordLimiter.fail(id.value);
         return { mode, id: rawId, error: account ? "login.error.password" : "login.error.noAccount" };
       }
+      const wrongPage = portalError(account);
+      if (wrongPage) return { mode, id: rawId, error: wrongPage };
       if (!account.is_active) return { mode, id: rawId, error: "login.error.inactive" };
       result = await signIn(admin, account, id, password, replaceOldest);
       if ("error" in result && result.error === "login.error.password") passwordLimiter.fail(id.value);
@@ -133,6 +148,8 @@ export async function loginAction(prev: LoginState, form: FormData): Promise<Log
 
       let account = await findAccount(admin, id);
       if (account && account.role === "admin") return { mode, step: "code", id: rawId, error: "login.error.adminCode" };
+      const wrongPage = portalError(account);
+      if (wrongPage) return { mode, step: "id", id: rawId, error: wrongPage };
       if (account && !account.is_active) return { mode, step: "id", id: rawId, error: "login.error.inactive" };
       if (!account) {
         // A new number or email always becomes a student. Teachers and admins are added by an admin.

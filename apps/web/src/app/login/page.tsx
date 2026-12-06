@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getT } from "@/lib/i18n-server";
 import { isSupabaseConfigured } from "@/lib/env";
@@ -22,6 +23,10 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <h1 className="text-2xl font-bold text-neutral-900">{t("login.title")}</h1>
         <p className="mb-6 mt-1 text-neutral-600">{t("login.subtitle")}</p>
         <LoginForm configured={isSupabaseConfigured} signedOut={out === "device" ? "device" : null} maxDevices={Number(maxDevices) || 2} />
+        <p className="mt-6 border-t border-neutral-100 pt-4 text-center text-sm text-neutral-600">
+          {t("login.school.hint")}{" "}
+          <Link href="/school/login" className="font-semibold text-primary-700 hover:underline">{t("login.school.link")}</Link>
+        </p>
       </Card>
     </main>
   );
