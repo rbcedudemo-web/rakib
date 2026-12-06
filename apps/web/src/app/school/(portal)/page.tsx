@@ -4,7 +4,8 @@ import { getT } from "@/lib/i18n-server";
 import { createClient } from "@/lib/supabase/server";
 import type { HomeworkRow } from "@/lib/school/types";
 import { Badge, Card } from "@/components/ui";
-import { HomeworkForm } from "./SchoolForms";
+import { loadCatalog } from "@/lib/admin/catalog";
+import { HomeworkBuilder } from "./HomeworkBuilder";
 
 export const metadata = { title: "My School" };
 
@@ -15,7 +16,7 @@ export default async function SchoolHome() {
   const num = (n: number | string) => (locale === "bn" ? toBanglaDigits(n) : String(n));
   const when = new Intl.DateTimeFormat(locale === "bn" ? "bn-BD" : "en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Dhaka" });
   const supabase = await createClient();
-  const [{ data: ov }, { data: hw }] = await Promise.all([supabase.rpc("school_overview"), supabase.rpc("school_homework")]);
+  const [{ data: ov }, { data: hw }, catalog] = await Promise.all([supabase.rpc("school_overview"), supabase.rpc("school_homework"), loadCatalog()]);
   const o = (ov ?? {}) as Overview;
   const rows = (hw ?? []) as HomeworkRow[];
   const stats = [
@@ -36,7 +37,7 @@ export default async function SchoolHome() {
       </section>
       <section id="homework" className="space-y-3">
         <h1 className="text-xl font-bold text-neutral-900">{t("school.hw.title.list")}</h1>
-        <HomeworkForm />
+        <HomeworkBuilder subjects={catalog.subjects.filter((s) => s.is_active)} chapters={catalog.chapters} />
         {rows.length === 0 ? (
           <Card className="text-neutral-600">{t("school.hw.empty")}</Card>
         ) : (
