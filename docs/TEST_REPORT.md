@@ -1,5 +1,13 @@
 # Test Report
 
+## 6 Dec 2026 — D10 Reports
+| Check | Result |
+| --- | --- |
+| Report database tests (`supabase/tests/report_test.sql`) | Passed: 365 / 30 days by default and follow the settings; a 40-day-old exam stays in the student report, download and staff lists; an exam past one year is left out and deleted; only photos older than 30 days are listed and forgotten, the answer keeps marks and feedback, fresh photos stay; re-running changes nothing; students and admin users cannot run the clean-up from the browser |
+| CSV unit tests (`apps/web/src/lib/reports/csv.test.ts`) | Passed: BOM, quoting, formula guard |
+| All other database tests, typecheck, production build | Passed |
+| Real clean-up on Supabase storage and Vercel Cron | Not testable from the build machine; runs nightly after merge |
+
 ## 5 Dec 2026 — D9 Live classes
 | Check | Result |
 | --- | --- |

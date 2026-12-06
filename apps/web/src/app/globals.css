@@ -21,3 +21,15 @@
     @apply mx-auto w-full max-w-page px-4 sm:px-6;
   }
 }
+
+/* Printing a report (Save as PDF): only the page content, no site header or footer. */
+@media print {
+  body > header,
+  body header.site-header,
+  body footer {
+    display: none !important;
+  }
+  @page {
+    margin: 12mm;
+  }
+}

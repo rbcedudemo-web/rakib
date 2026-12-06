@@ -6,6 +6,7 @@ import { scoreText } from "@/lib/exam";
 import type { LessonResultRow, OverviewRow } from "@/lib/marking/types";
 import { cn } from "@/lib/cn";
 import { Badge, Card } from "@/components/ui";
+import { DownloadButtons } from "./StudentReport";
 
 const th = "px-4 py-3 font-semibold";
 const td = "px-4 py-3";
@@ -29,6 +30,7 @@ export async function ResultsOverview({ basePath, reviewPath }: { basePath: stri
         <h1 className="text-2xl font-bold text-neutral-900 sm:text-3xl">{t("results.title")}</h1>
         <p className="mt-1 max-w-3xl text-sm text-neutral-600">{t("results.note")}</p>
       </div>
+      {rows.length > 0 && <DownloadButtons query="?all=1" t={t} />}
       {rows.length === 0 ? (
         <Card className="text-neutral-600">{t("results.empty")}</Card>
       ) : (
@@ -95,6 +97,7 @@ export async function LessonResults({ lessonId, backPath }: { lessonId: string; 
         <h1 className="mt-1 text-2xl font-bold text-neutral-900 sm:text-3xl">{t("results.lessonTitle")}: {lesson.title}</h1>
         {lesson.subjects && <p className="text-sm text-neutral-600">{locale === "bn" ? lesson.subjects.name_bn : lesson.subjects.name_en}</p>}
       </div>
+      {rows.length > 0 && <DownloadButtons query={`?lesson=${lessonId}`} t={t} />}
       {rows.length === 0 ? (
         <Card className="text-neutral-600">{t("results.empty")}</Card>
       ) : (

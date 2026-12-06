@@ -1,5 +1,15 @@
 # Project Progress
 
+## 6 Dec 2026 — D10 Reports
+Done
+- `/reports` has two parts side by side: আমার দূরশিক্ষণ (My Durshikkhon: exam results) and আমার স্কুল
+  (My School: says "unregistered" until the school LMS is built).
+- Answer-sheet photos are deleted after 30 days (marks and feedback stay); results stay 365 days for
+  students, teachers and admin, then the exam is deleted (Rakib, 6 Dec). Both numbers are settings
+  (`photo_keep_days`, `report_keep_days`). Daily clean-up: Vercel Cron `/api/cron/purge-reports`, 3 AM Dhaka.
+- Download for everyone: Excel (CSV with BOM, Bangla safe) and PDF (print page, "Save as PDF"):
+  student's own exams, staff overview of all lessons, staff list of one lesson.
+
 ## 5 Dec 2026 — D9 Live classes and SSC/HSC preparation
 Done
 - `/live` and `/live/prep`: today's classes, then the coming days, for the student's own class
