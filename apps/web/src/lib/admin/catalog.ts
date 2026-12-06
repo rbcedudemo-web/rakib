@@ -31,7 +31,7 @@ export async function loadCatalog() {
       .order("sort")
       .returns<SubjectRow[]>(),
     supabase.from("chapters").select("id, subject_id, title, sort").order("sort").returns<ChapterRow[]>(),
-    supabase.from("settings").select("key, value").in("key", ["default_mcq_count", "default_written_count", "default_exam_minutes"]),
+    supabase.from("settings").select("key, value").in("key", ["default_mcq_count", "default_written_count", "default_exam_minutes", "unlock_percent"]),
   ]);
   const setting = (key: string, fallback: number) => {
     const v = Number((settings ?? []).find((s) => s.key === key)?.value);
@@ -40,6 +40,7 @@ export async function loadCatalog() {
   return {
     subjects: subjects ?? [],
     chapters: chapters ?? [],
+    unlockPercent: setting("unlock_percent", 50),
     examDefaults: {
       mcqCount: setting("default_mcq_count", EXAM_DEFAULTS.mcqCount),
       writtenCount: setting("default_written_count", EXAM_DEFAULTS.writtenCount),

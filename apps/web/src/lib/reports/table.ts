@@ -1,14 +1,16 @@
 import "server-only";
-import { isUuid, toBanglaDigits, type MessageKey } from "@rupshi/shared";
+import { formatBdPhone, isUuid, toBanglaDigits, type MessageKey } from "@rupshi/shared";
 import { getT } from "@/lib/i18n-server";
 import { createClient, getSession } from "@/lib/supabase/server";
 import { scoreText } from "@/lib/exam";
 import type { LessonResultRow, OverviewRow } from "@/lib/marking/types";
 import type { MyHomework, SchoolStudentRow } from "@/lib/school/types";
+import { studentFilter, type AdminStudentRow } from "@/lib/admin/students";
 
 interface Attempt { subject_bn: string; subject_en: string; sequence: number; lesson_title: string; submitted_at: string; attempt_no: number; score: number | null; max_score: number; percent: number | null; pending: boolean }
 
-export type ReportKind = { kind: "mine" } | { kind: "overview" } | { kind: "lesson"; lessonId: string } | { kind: "mySchool" } | { kind: "school" };
+export type ReportKind = { kind: "mine" } | { kind: "overview" } | { kind: "lesson"; lessonId: string } | { kind: "mySchool" } | { kind: "school" }
+  | { kind: "students"; classId: number | null; q: string };
 
 export interface ReportTable {
   title: string;
@@ -26,6 +28,7 @@ export function reportKind(params: URLSearchParams): ReportKind | null {
   const lesson = params.get("lesson");
   if (lesson) return isUuid(lesson) ? { kind: "lesson", lessonId: lesson } : null;
   if (params.get("all") === "1") return { kind: "overview" };
+  if (params.get("students") === "1") return { kind: "students", ...studentFilter(params) };
   if (params.get("school") === "1") return { kind: "school" };
   if (params.get("part") === "school") return { kind: "mySchool" };
   return { kind: "mine" };
@@ -43,6 +46,7 @@ export async function loadReportTable(k: ReportKind): Promise<ReportTable | null
   const num = (n: number | string | null) => (n === null ? "" : bn ? toBanglaDigits(n) : String(n));
   const when = new Intl.DateTimeFormat(bn ? "bn-BD" : "en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Dhaka" });
   const now = when.format(new Date());
+  const day2 = new Intl.DateTimeFormat(bn ? "bn-BD" : "en-GB", { dateStyle: "medium", timeZone: "Asia/Dhaka" });
   const day = new Date().toISOString().slice(0, 10);
   const name = session.profile.full_name ?? "";
   const supabase = await createClient();
@@ -76,6 +80,30 @@ export async function loadReportTable(k: ReportKind): Promise<ReportTable | null
       rows: ((data ?? []) as OverviewRow[]).map((r) => [
         num(r.class_id), t(`version.${r.version}` as MessageKey), bn ? r.subject_bn : r.subject_en, `${num(r.sequence)}. ${r.lesson_title}`,
         num(r.students), num(r.attempts), r.avg_best_percent === null ? "" : `${num(r.avg_best_percent)}%`, num(r.pending),
+      ]),
+    };
+  }
+  if (k.kind === "students") {
+    const { data, error } = await supabase.rpc("admin_students", { p_class: k.classId, p_search: k.q || null });
+    if (error) return null;
+    const date = (d: string | null) => (d ? day2.format(new Date(`${d.length === 10 ? `${d}T12:00:00+06:00` : d}`)) : "");
+    return {
+      title: t("admin.students.title"),
+      subtitle: [k.classId ? `${t("class.label")} ${num(k.classId)}` : t("admin.students.allClasses"), k.q, now].filter(Boolean).join(" · "),
+      file: `students-${day}`,
+      header: [
+        t("report.col.student"), t("report.csv.code"), t("admin.students.col.phone"), t("admin.students.col.email"), t("class.label"),
+        t("report.csv.version"), t("admin.students.col.group"), t("admin.students.col.school"),
+        `${t("home.rbcSubjects")} (${t("admin.students.col.until")})`, `${t("student.live")} (${t("admin.students.col.until")})`,
+        `${t("admin.students.col.prep")} (${t("admin.students.col.until")})`,
+        t("admin.students.col.joined"), t("admin.students.col.exams"), t("admin.students.col.lastExam"), t("admin.students.col.devices"), t("admin.students.col.status"),
+      ],
+      rows: ((data ?? []) as AdminStudentRow[]).map((r) => [
+        r.name ?? "", r.code ?? "", r.phone ? formatBdPhone(r.phone) : "", r.email ?? "", r.class_id ? num(r.class_id) : "",
+        r.version ? t(`version.${r.version}` as MessageKey) : "", r.group_code ? t(`group.${r.group_code}` as MessageKey) : "", r.school ?? "",
+        date(r.subjects_until), date(r.live_until), date(r.prep_until),
+        date(r.joined_at), num(r.exams), date(r.last_exam_at), num(r.devices),
+        !r.active ? t("admin.students.off") : r.blocked_until ? t("admin.students.blocked", { date: date(r.blocked_until) }) : !r.enrolled ? t("admin.students.notEnrolled") : t("admin.students.on"),
       ]),
     };
   }

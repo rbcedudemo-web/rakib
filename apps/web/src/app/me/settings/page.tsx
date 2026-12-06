@@ -13,11 +13,16 @@ export default async function SettingsPage() {
   const { profile } = await requireRole("student");
   const { t, locale } = await getT();
   const supabase = await createClient();
-  const [{ data: devices }, { data: status }, { data: schools }] = await Promise.all([
+  const [{ data: devices }, { data: status }, { data: schools }, { data: limits }] = await Promise.all([
     supabase.from("user_devices").select("id, device_id, label, last_seen_at").eq("user_id", profile.id).order("created_at"),
     supabase.rpc("my_class_status"),
     supabase.from("schools").select("id, name").eq("is_registered", true).order("name").returns<{ id: string; name: string }[]>(),
+    supabase.from("settings").select("key, value").in("key", ["max_devices", "class_down_tries", "class_block_days"]),
   ]);
+  const limit = (key: string, fallback: number) => {
+    const v = Number((limits ?? []).find((s) => s.key === key)?.value);
+    return Number.isFinite(v) && v > 0 ? v : fallback;
+  };
   const myDevice = (await cookies()).get(DEVICE_COOKIE)?.value;
   const dateFmt = new Intl.DateTimeFormat(locale === "bn" ? "bn-BD" : "en-GB", {
     day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Dhaka",
@@ -45,12 +50,14 @@ export default async function SettingsPage() {
           currentGroup={profile.group_code ?? ""}
           status={(status ?? {}) as ClassStatus}
           higher={[...higher]}
+          tries={limit("class_down_tries", 3)}
+          blockDays={limit("class_block_days", 7)}
         />
       </Card>
 
       <Card id="devices" className="space-y-3">
         <h2 className="text-lg font-bold text-neutral-900">{t("settings.devices")}</h2>
-        <p className="text-sm text-neutral-600">{t("settings.devicesNote")}</p>
+        <p className="text-sm text-neutral-600">{t("settings.devicesNote", { n: num(limit("max_devices", 2)) })}</p>
         <DeviceList
           devices={(devices ?? []).map((d) => ({
             id: d.id as string,
