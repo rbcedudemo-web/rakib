@@ -3,7 +3,8 @@
 import { useState, useTransition } from "react";
 import { GROUPS, needsGroup, toBanglaDigits, VERSIONS, type ClassLevel, type MessageKey } from "@rupshi/shared";
 import { useT } from "@/lib/i18n-client";
-import { changePassword, removeDevice, requestClassChange, saveSchool } from "@/lib/account/actions";
+import { changePassword, removeDevice, requestClassChange } from "@/lib/account/actions";
+import { setMySchool } from "@/lib/school/actions";
 import { Button } from "@/components/ui";
 
 const input = "h-11 w-full rounded-[10px] border border-neutral-300 px-3 text-base focus:border-primary-500";
@@ -12,20 +13,29 @@ function Msg({ ok, text }: { ok: boolean; text: string }) {
   return <p role={ok ? "status" : "alert"} className={ok ? "text-sm font-semibold text-primary-700" : "text-sm font-semibold text-accent-700"}>{text}</p>;
 }
 
-export function SchoolForm({ initial }: { initial: string }) {
+/** The school: pick one from the LMS list, or "Others" and type the name (not on the LMS). */
+export function SchoolForm({ schools, initialId, initialName }: { schools: { id: string; name: string }[]; initialId: string | null; initialName: string }) {
   const { t } = useT();
-  const [name, setName] = useState(initial);
+  const [choice, setChoice] = useState(initialId ?? (initialName ? "other" : ""));
+  const [name, setName] = useState(initialId ? "" : initialName);
   const [msg, setMsg] = useState<{ ok: boolean; key: MessageKey } | null>(null);
   const [pending, start] = useTransition();
   return (
     <form className="space-y-2" onSubmit={(e) => {
       e.preventDefault();
       start(async () => {
-        const r = await saveSchool(name);
+        const r = await setMySchool(choice && choice !== "other" ? choice : null, choice === "other" ? name : "");
         setMsg(r.ok ? { ok: true, key: "settings.saved" } : { ok: false, key: r.error });
       });
     }}>
-      <input value={name} onChange={(e) => setName(e.target.value)} maxLength={150} placeholder={t("settings.schoolPlaceholder")} className={input} />
+      <select value={choice} onChange={(e) => setChoice(e.target.value)} className={input} aria-label={t("settings.school")}>
+        <option value="">{t("school.pick")}</option>
+        {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+        <option value="other">{t("school.other")}</option>
+      </select>
+      {choice === "other" && (
+        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={150} placeholder={t("settings.schoolPlaceholder")} className={input} />
+      )}
       <Button type="submit" disabled={pending}>{t("settings.save")}</Button>
       {msg && <Msg ok={msg.ok} text={t(msg.key)} />}
     </form>

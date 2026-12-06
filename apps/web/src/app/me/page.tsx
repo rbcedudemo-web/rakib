@@ -23,7 +23,7 @@ export default async function StudentHome() {
     .eq("version", profile.version!)
     .eq("is_active", true)
     .order("sort");
-  const [{ data: subjects }, { data: lessons }, { data: progress }, { data: pk }, { data: live }] = await Promise.all([
+  const [{ data: subjects }, { data: lessons }, { data: progress }, { data: pk }, { data: live }, { data: school }, { data: homework }] = await Promise.all([
     profile.group_code
       ? subjectsQuery.or(`group_code.is.null,group_code.eq.${profile.group_code}`)
       : subjectsQuery.is("group_code", null),
@@ -36,7 +36,11 @@ export default async function StudentHome() {
       .gte("starts_at", new Date().toISOString())
       .order("starts_at")
       .limit(20),
+    supabase.rpc("my_school"),
+    supabase.rpc("my_homework"),
   ]);
+  const schoolOnLms = !!(school as { registered?: boolean } | null)?.registered;
+  const homeworkTodo = ((homework ?? []) as { open: boolean; submitted_at: string | null }[]).filter((h) => h.open && !h.submitted_at).length;
 
   const lessonsBySubject = new Map<string, string[]>();
   for (const l of lessons ?? []) lessonsBySubject.set(l.subject_id, [...(lessonsBySubject.get(l.subject_id) ?? []), l.id]);
@@ -123,13 +127,16 @@ export default async function StudentHome() {
           </span>
           {subjectsOpen ? <Badge tone="green">{t("home.open")}</Badge> : <Badge tone="gray">{t("home.freeVideos")}</Badge>}
         </a>
-        <Link href="/me/settings#school" className="flex items-center gap-4 rounded-card border border-neutral-200 bg-neutral-100 p-4">
-          <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-neutral-200 text-xl text-neutral-500">🏫</span>
+        <Link href={schoolOnLms ? "/me/school" : "/me/settings#school"}
+          className={schoolOnLms ? "flex items-center gap-4 rounded-card border border-primary-100 bg-white p-4 transition-colors hover:border-primary-500" : "flex items-center gap-4 rounded-card border border-neutral-200 bg-neutral-100 p-4"}>
+          <span aria-hidden="true" className={schoolOnLms ? "flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary-600 text-xl text-white" : "flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-neutral-200 text-xl text-neutral-500"}>🏫</span>
           <span className="min-w-0 flex-1">
             <span className="block font-semibold text-neutral-900">{t("home.lms")}</span>
             <span className="block truncate text-sm text-neutral-600">{profile.school_name || t("home.lmsNoSchool")}</span>
           </span>
-          <Badge tone="amber">{t("home.lmsUnregistered")}</Badge>
+          {schoolOnLms
+            ? (homeworkTodo > 0 ? <Badge tone="amber">{t("school.my.todoN", { n: num(homeworkTodo) })}</Badge> : <Badge tone="green">{t("home.open")}</Badge>)
+            : <Badge tone="amber">{t("home.lmsUnregistered")}</Badge>}
         </Link>
       </section>
 

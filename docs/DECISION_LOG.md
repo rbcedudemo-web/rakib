@@ -2,6 +2,7 @@
 
 | Date | Decision | By |
 | --- | --- | --- |
+| 6 Dec 2026 | School LMS demo: school admin + school teacher roles separate from RBC staff; homework with text/photos, marks and comment; AI marking shown as a paid add-on (off); guardian SMS shown as text only (no paid SMS service) | Claude (told Rakib) |
 | 6 Dec 2026 | Reports: answer-sheet photos deleted after 30 days, results kept 365 days for student, teacher and admin; all can download Excel and PDF; parts named আমার দূরশিক্ষণ / আমার স্কুল | Rakib |
 | 5 Dec 2026 | Live class = Zoom/Meet-style room (teacher live, chat, students speak when the teacher allows), not YouTube; no recordings for students, RBC keeps them | Rakib |
 | 5 Dec 2026 | Teachers' portal shows the live schedule (own classes + who teaches what, when), set by admin | Rakib |

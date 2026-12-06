@@ -34,6 +34,7 @@ export interface Profile {
   version: Version | null;
   avatar_url: string | null;
   school_name?: string | null;
+  school_id?: string | null;
   is_active: boolean;
   enrolled_at: string | null;
 }
@@ -61,5 +62,6 @@ export async function getSession(): Promise<Session | null> {
 export function homePathFor(profile: Profile): string {
   if (profile.role === "admin") return "/admin";
   if (profile.role === "teacher") return "/teacher";
+  if (profile.role === "school_admin" || profile.role === "school_teacher") return "/school";
   return profile.enrolled_at ? "/me" : "/onboarding";
 }

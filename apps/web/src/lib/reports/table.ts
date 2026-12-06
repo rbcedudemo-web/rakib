@@ -4,10 +4,11 @@ import { getT } from "@/lib/i18n-server";
 import { createClient, getSession } from "@/lib/supabase/server";
 import { scoreText } from "@/lib/exam";
 import type { LessonResultRow, OverviewRow } from "@/lib/marking/types";
+import type { MyHomework, SchoolStudentRow } from "@/lib/school/types";
 
 interface Attempt { subject_bn: string; subject_en: string; sequence: number; lesson_title: string; submitted_at: string; attempt_no: number; score: number | null; max_score: number; percent: number | null; pending: boolean }
 
-export type ReportKind = { kind: "mine" } | { kind: "overview" } | { kind: "lesson"; lessonId: string };
+export type ReportKind = { kind: "mine" } | { kind: "overview" } | { kind: "lesson"; lessonId: string } | { kind: "mySchool" } | { kind: "school" };
 
 export interface ReportTable {
   title: string;
@@ -17,11 +18,16 @@ export interface ReportTable {
   rows: string[][];
 }
 
-/** Which table the URL asks for: ?lesson=<id> (staff), ?all=1 (staff overview), nothing (own results). */
+/**
+ * Which table the URL asks for: ?lesson=<id> (RBC staff), ?all=1 (RBC staff overview), ?school=1 (school staff:
+ * students' homework), ?part=school (a student's homework marks), nothing (a student's own exams).
+ */
 export function reportKind(params: URLSearchParams): ReportKind | null {
   const lesson = params.get("lesson");
   if (lesson) return isUuid(lesson) ? { kind: "lesson", lessonId: lesson } : null;
   if (params.get("all") === "1") return { kind: "overview" };
+  if (params.get("school") === "1") return { kind: "school" };
+  if (params.get("part") === "school") return { kind: "mySchool" };
   return { kind: "mine" };
 }
 
@@ -70,6 +76,32 @@ export async function loadReportTable(k: ReportKind): Promise<ReportTable | null
       rows: ((data ?? []) as OverviewRow[]).map((r) => [
         num(r.class_id), t(`version.${r.version}` as MessageKey), bn ? r.subject_bn : r.subject_en, `${num(r.sequence)}. ${r.lesson_title}`,
         num(r.students), num(r.attempts), r.avg_best_percent === null ? "" : `${num(r.avg_best_percent)}%`, num(r.pending),
+      ]),
+    };
+  }
+  if (k.kind === "school") {
+    const { data, error } = await supabase.rpc("school_students");
+    if (error) return null;
+    return {
+      title: t("school.students.title"),
+      subtitle: [name, now].filter(Boolean).join(" · "),
+      file: `school-students-${day}`,
+      header: [t("report.col.student"), t("report.csv.code"), t("class.label"), t("school.students.submitted"), t("school.students.avg")],
+      rows: ((data ?? []) as SchoolStudentRow[]).map((r) => [
+        r.name ?? "", r.code ?? "", num(r.class_id), `${num(r.submitted)} / ${num(r.given)}`, r.avg_percent === null ? "" : `${num(r.avg_percent)}%`,
+      ]),
+    };
+  }
+  if (k.kind === "mySchool") {
+    const [{ data, error }, { data: school }] = await Promise.all([supabase.rpc("my_homework"), supabase.rpc("my_school")]);
+    if (error) return null;
+    return {
+      title: `${t("report.title")}: ${t("home.lms")}`,
+      subtitle: [name, (school as { name?: string } | null)?.name, now].filter(Boolean).join(" · "),
+      file: `my-school-results-${day}`,
+      header: [t("report.csv.subject"), t("school.hw.title"), t("school.hw.due"), t("report.csv.score"), t("report.csv.max"), t("school.hw.comment")],
+      rows: ((data ?? []) as MyHomework[]).filter((h) => h.marks !== null).map((h) => [
+        h.subject, h.title, when.format(new Date(h.due_at)), num(scoreText(h.marks)), num(scoreText(h.total_marks)), h.feedback ?? "",
       ]),
     };
   }

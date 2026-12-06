@@ -4,6 +4,7 @@ import { getT } from "@/lib/i18n-server";
 import { createClient } from "@/lib/supabase/server";
 import { scoreText } from "@/lib/exam";
 import type { MyReportRow } from "@/lib/marking/types";
+import type { MyHomework } from "@/lib/school/types";
 import { cn } from "@/lib/cn";
 import { Badge, ButtonLink, Card } from "@/components/ui";
 
@@ -41,24 +42,59 @@ function Tabs({ part, t }: { part: Part; t: Awaited<ReturnType<typeof getT>>["t"
   );
 }
 
-/** The school part: filled by the school LMS; until a school joins it says so. */
+/** The school part: homework marks from the school LMS; until the school joins it says so. */
 async function SchoolReport({ schoolName }: { schoolName: string | null }) {
-  const { t } = await getT();
+  const { t, locale } = await getT();
+  const num = (n: number | string) => (locale === "bn" ? toBanglaDigits(n) : String(n));
+  const date = new Intl.DateTimeFormat(locale === "bn" ? "bn-BD" : "en-GB", { day: "numeric", month: "short", timeZone: "Asia/Dhaka" });
+  const supabase = await createClient();
+  const [{ data: school }, { data: hw }] = await Promise.all([supabase.rpc("my_school"), supabase.rpc("my_homework")]);
+  const s = (school ?? {}) as { name: string | null; registered: boolean };
+  const marked = ((hw ?? []) as MyHomework[]).filter((h) => h.marks !== null);
+  if (!s.registered)
+    return (
+      <Card className="space-y-2">
+        {schoolName ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-neutral-900">{schoolName}</span>
+            <Badge tone="amber">{t("home.lmsUnregistered")}</Badge>
+          </div>
+        ) : (
+          <p className="text-neutral-700">
+            {t("home.lmsNoSchool")}{" "}
+            <Link href="/me/settings#school" className="font-semibold text-primary-700 hover:underline">{t("report.school.settings")}</Link>
+          </p>
+        )}
+        <p className="text-sm text-neutral-600">{t("report.school.later")}</p>
+      </Card>
+    );
   return (
-    <Card className="space-y-2">
-      {schoolName ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-semibold text-neutral-900">{schoolName}</span>
-          <Badge tone="amber">{t("home.lmsUnregistered")}</Badge>
-        </div>
+    <>
+      <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
+        <span className="font-semibold text-neutral-900">🏫 {s.name}</span>
+        {marked.length > 0 && <DownloadButtons query="?part=school" t={t} />}
+      </Card>
+      {marked.length === 0 ? (
+        <Card className="text-neutral-600">{t("report.school.empty")}</Card>
       ) : (
-        <p className="text-neutral-700">
-          {t("home.lmsNoSchool")}{" "}
-          <Link href="/me/settings" className="font-semibold text-primary-700 hover:underline">{t("report.school.settings")}</Link>
-        </p>
+        <ul className="space-y-2">
+          {marked.map((h) => {
+            const p = h.total_marks > 0 ? Math.round((100 * Number(h.marks)) / Number(h.total_marks)) : null;
+            return (
+              <li key={h.id}>
+                <Link href="/me/school" className="block rounded-card border border-neutral-200 bg-white p-4 shadow-sm hover:border-primary-600">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-neutral-900">{h.title}</span>
+                    <span className="font-bold tabular-nums text-neutral-900">{num(scoreText(h.marks))} / {num(scoreText(h.total_marks))}{p !== null && <span className="ml-1 text-sm font-semibold text-neutral-500">({num(p)}%)</span>}</span>
+                  </div>
+                  <div className="mt-1 text-xs text-neutral-500">{h.subject} · {date.format(new Date(h.due_at))}{h.feedback ? ` · ${h.feedback}` : ""}</div>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
       )}
-      <p className="text-sm text-neutral-600">{t("report.school.later")}</p>
-    </Card>
+    </>
   );
 }
 

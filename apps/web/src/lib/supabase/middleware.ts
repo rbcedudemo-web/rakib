@@ -3,7 +3,7 @@ import { createServerClient } from "@supabase/ssr";
 import { isSupabaseConfigured, supabaseAnonKey, supabaseUrl } from "@/lib/env";
 import { DEVICE_COOKIE } from "@/lib/auth/devices";
 
-const PROTECTED = ["/me", "/learn", "/teacher", "/admin", "/onboarding"];
+const PROTECTED = ["/me", "/learn", "/teacher", "/admin", "/onboarding", "/school"];
 const PUBLIC_UNDER_PROTECTED = ["/admin/login"];
 
 /** Refreshes the auth cookie on every request and sends signed-out visitors to the login page. */

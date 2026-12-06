@@ -9,28 +9,12 @@ import { createBrowserSupabase } from "@/lib/supabase/browser";
 import { Button, Card } from "@/components/ui";
 import type { ExamAttemptView, ExamQuestionView } from "@/lib/exam";
 import { saveAnswer, submitExam } from "./actions";
+import { shrinkPhoto } from "@/lib/photo";
 
 const MAX_PHOTOS = 4;
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 
 type SaveState = "saving" | "saved" | "failed";
-
-/** Shrinks a phone photo to at most 1600 px so it uploads fast on mobile data. */
-async function shrinkPhoto(file: File): Promise<Blob> {
-  if (!file.type.startsWith("image/") || typeof createImageBitmap !== "function") return file;
-  try {
-    const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.82));
-    return blob && blob.size < file.size ? blob : file;
-  } catch {
-    return file;
-  }
-}
 
 export function ExamRunner({ initial, studentId, resultBase }: { initial: ExamAttemptView; studentId: string; resultBase: string }) {
   const { t, locale } = useT();

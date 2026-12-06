@@ -1,0 +1,71 @@
+import { formatBdPhone, toBanglaDigits } from "@rupshi/shared";
+import { getT } from "@/lib/i18n-server";
+import { createClient } from "@/lib/supabase/server";
+import { Badge, Card } from "@/components/ui";
+import { AccountActive, AddAccount, SchoolForm } from "./SchoolForms";
+
+export const metadata = { title: "Schools" };
+
+interface Row {
+  id: string; name: string; district: string | null; is_registered: boolean;
+  students: number; teachers: number; homework: number;
+  admins: { id: string; name: string | null; phone: string | null; active: boolean }[];
+}
+
+/** RBC admin: schools on the LMS and their school admins. */
+export default async function SchoolsPage() {
+  const { t, locale } = await getT();
+  const num = (n: number) => (locale === "bn" ? toBanglaDigits(n) : String(n));
+  const supabase = await createClient();
+  const { data } = await supabase.rpc("admin_schools");
+  const rows = (data ?? []) as Row[];
+  return (
+    <main className="space-y-5">
+      <div>
+        <h1 className="text-2xl font-bold text-neutral-900 sm:text-3xl">{t("school.admin.title")}</h1>
+        <p className="mt-1 max-w-3xl text-sm text-neutral-600">{t("school.admin.note")}</p>
+      </div>
+      <SchoolForm />
+      {rows.length === 0 ? (
+        <Card className="text-neutral-600">{t("school.admin.empty")}</Card>
+      ) : (
+        <ul className="space-y-3">
+          {rows.map((s) => (
+            <li key={s.id}>
+              <Card className="space-y-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h2 className="text-lg font-bold text-neutral-900">{s.name}</h2>
+                    {s.district && <p className="text-sm text-neutral-600">{s.district}</p>}
+                  </div>
+                  <span className="flex items-center gap-2">
+                    {s.is_registered ? <Badge tone="green">{t("school.admin.onLms")}</Badge> : <Badge tone="gray">{t("home.lmsUnregistered")}</Badge>}
+                    <SchoolForm initial={s} />
+                  </span>
+                </div>
+                <p className="text-sm text-neutral-700">
+                  {t("school.stat.students")}: {num(s.students)} · {t("school.stat.teachers")}: {num(s.teachers)} · {t("school.stat.homework")}: {num(s.homework)}
+                </p>
+                <div className="space-y-2">
+                  <h3 className="text-sm font-semibold text-neutral-800">{t("school.admin.admins")}</h3>
+                  {s.admins.length === 0 && <p className="text-sm text-neutral-500">{t("school.admin.noAdmin")}</p>}
+                  <ul className="space-y-1">
+                    {s.admins.map((a) => (
+                      <li key={a.id} className="flex flex-wrap items-center gap-2 text-sm">
+                        <span className="font-semibold text-neutral-900">{a.name ?? "—"}</span>
+                        <span className="text-neutral-600">{a.phone ? formatBdPhone(a.phone) : ""}</span>
+                        {!a.active && <Badge tone="gray">{t("school.account.offBadge")}</Badge>}
+                        <AccountActive id={a.id} active={a.active} />
+                      </li>
+                    ))}
+                  </ul>
+                  <AddAccount schoolId={s.id} label={t("school.admin.addAdmin")} />
+                </div>
+              </Card>
+            </li>
+          ))}
+        </ul>
+      )}
+    </main>
+  );
+}
