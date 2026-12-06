@@ -76,6 +76,8 @@ export const PROFILE_MENU: Record<Role, NavItem[]> = {
     { key: "admin.nav.notices", href: "/admin/notices" },
     { key: "admin.nav.students", href: "/admin/students" },
     { key: "admin.nav.settings", href: "/admin/settings" },
+    { key: "admin.nav.site", href: "/admin/site" },
+    { key: "admin.nav.messages", href: "/admin/messages" },
     { key: "profile.logout", href: "/logout" },
   ],
 };

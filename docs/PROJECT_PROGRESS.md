@@ -1,5 +1,16 @@
 # Project Progress
 
+## 6 Dec 2026 — D13 Community, Terms, Contact, Search
+Done
+- Admin `/admin/site` (ওয়েবসাইটের লেখা): terms text ("# " lines = headings), contact phone, WhatsApp, email,
+  address, office hours, Facebook/WhatsApp/Telegram group link for everyone and optional per class, group rules.
+  Stored in `site_content` (everyone reads; admin writes through `admin_save_site_content`, links checked).
+- `/terms`, `/contact`, `/community` show those texts ("coming soon" while empty). Community = link to the real
+  group (student sees their own class's group first).
+- Contact form (visitors need a mobile number; max 5 a day per number/account) -> `/admin/messages`
+  (read/unread); messages older than a year go with the nightly clean-up.
+- `/search`: lessons by title or chapter (database shows only what the person may see), subjects (a student's
+  own class and group), upcoming live classes, notices.
 ## 6 Dec 2026 — D12 Admin: students and settings
 Done
 - `/admin/students`: every student, newest first; filter by class, search by name, ID, mobile (Bangla digits
