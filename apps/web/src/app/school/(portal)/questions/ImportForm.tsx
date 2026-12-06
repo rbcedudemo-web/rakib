@@ -191,18 +191,19 @@ function WordDemo() {
         {line("২", "বিষয়: বাংলা ১ম পত্র", "font-bold")}
         {line("৩", "অধ্যায়: প্রথম অধ্যায়: উচ্চারণ", "font-bold")}
         <div className="h-2" />
+        {line(null, "বহুনির্বাচনি প্রশ্ন", "font-bold text-primary-700")}
         {line("৪", "১. 'পদ্ম' শব্দের উচ্চারণ কোনটি?")}
         {line(null, "ক) পদ্‌মো\nখ) পদ্দোঁ\nগ) পোদ্‌মো\nঘ) পদমো")}
         {line("৫", "উত্তর: খ")}
         {line(null, "ব্যাখ্যা: শব্দের মাঝে ম-ফলা আগের বর্ণকে দ্বিত্ব করে।", "text-neutral-600")}
         <div className="h-2" />
-        {line("৬", "সৃজনশীল প্রশ্ন", "font-bold")}
+        {line("৬", "সৃজনশীল প্রশ্ন", "font-bold text-accent-700")}
         {line(null, "১. উদ্দীপক: রাফি 'স্মরণ' ও 'পদ্ম' শব্দ দুটি জোরে পড়ছিল।\nক. ম-ফলা কাকে বলে?\nখ. …  গ. …  ঘ. …")}
         {line("৭", "উত্তর:\nক. ব্যঞ্জনবর্ণের সাথে যুক্ত ম-কে ম-ফলা বলে।\nখ. …")}
         {line("৮", "নম্বর দেওয়ার নিয়ম: ক-১, খ-২, গ-৩, ঘ-৪", "text-neutral-600")}
         <div className="h-2" />
         {line("৯", "অধ্যায়: দ্বিতীয় অধ্যায়", "font-bold")}
-        {line(null, "১. …", "text-neutral-500")}
+        {line(null, "বহুনির্বাচনি প্রশ্ন\n১. …\nসৃজনশীল প্রশ্ন\n১. …", "text-neutral-500")}
       </div>
       <ol className="space-y-2 text-sm text-neutral-800">
         {(["d1", "d2", "d3", "d4", "d5", "d6", "d7", "d8", "d9"] as const).map((k, i) => (
