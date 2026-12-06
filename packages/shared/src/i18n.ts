@@ -1031,6 +1031,17 @@ const bn = {
   "search.live": "লাইভ ক্লাস",
   "search.notices": "নোটিশ",
   "search.loginHint": "লগইন করলে আপনার ক্লাসের পাঠও খুঁজে পাবেন।",
+  "login.school.title": "স্কুল লগইন",
+  "login.school.subtitle": "স্কুলের অ্যাডমিন ও শিক্ষকদের জন্য। আগে আপনার স্কুল বেছে নিন, তারপর মোবাইল নম্বর ও পাসওয়ার্ড দিন।",
+  "login.school.pick": "আপনার স্কুল/কলেজ",
+  "login.school.choose": "তালিকা থেকে বেছে নিন",
+  "login.school.studentHint": "শিক্ষার্থী?",
+  "login.school.studentLink": "শিক্ষার্থী লগইন",
+  "login.school.hint": "স্কুলের অ্যাডমিন বা শিক্ষক?",
+  "login.school.link": "স্কুল লগইন",
+  "login.error.pickSchool": "আগে আপনার স্কুল বেছে নিন।",
+  "login.error.notThisSchool": "এই নম্বর/ইমেইলে বাছাই করা স্কুলের কোনো অ্যাকাউন্ট নেই। স্কুলটি ঠিক বেছেছেন কি না দেখুন।",
+  "login.error.useSchoolLogin": "এটি স্কুলের অ্যাকাউন্ট। নিচের \"স্কুল লগইন\" থেকে ঢুকুন।",
 } as const;
 
 export type MessageKey = keyof typeof bn;
@@ -2064,6 +2075,17 @@ const en: Record<MessageKey, string> = {
   "search.live": "Live classes",
   "search.notices": "Notices",
   "search.loginHint": "Log in to find the lessons of your class too.",
+  "login.school.title": "School login",
+  "login.school.subtitle": "For school admins and teachers. First choose your school, then give your mobile number and password.",
+  "login.school.pick": "Your school/college",
+  "login.school.choose": "Choose from the list",
+  "login.school.studentHint": "A student?",
+  "login.school.studentLink": "Student login",
+  "login.school.hint": "A school admin or teacher?",
+  "login.school.link": "School login",
+  "login.error.pickSchool": "Please choose your school first.",
+  "login.error.notThisSchool": "There is no account of the chosen school with this number/email. Check that you chose the right school.",
+  "login.error.useSchoolLogin": "This is a school account. Please use \"School login\" below.",
 };
 
 export const messages: Record<Locale, Record<MessageKey, string>> = { bn, en };

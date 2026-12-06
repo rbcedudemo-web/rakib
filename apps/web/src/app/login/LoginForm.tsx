@@ -11,7 +11,11 @@ import { loginAction, type LoginState } from "./actions";
 const input = "h-12 w-full rounded-[10px] border border-neutral-300 px-4 text-base focus:border-primary-500";
 const label = "mb-1 block text-sm font-semibold text-neutral-700";
 
-export function LoginForm({ configured, signedOut, maxDevices = 2 }: { configured: boolean; signedOut?: "device" | "blocked" | null; maxDevices?: number }) {
+export function LoginForm({ configured, signedOut, maxDevices = 2, schools }: {
+  configured: boolean; signedOut?: "device" | "blocked" | null; maxDevices?: number;
+  /** Given on the school login page: the person first picks their school. */
+  schools?: { id: string; name: string }[];
+}) {
   const { t, locale } = useT();
   const num = (n: number) => (locale === "bn" ? toBanglaDigits(n) : String(n));
   const [state, action, pending] = useActionState<LoginState, FormData>(loginAction, { mode: "password" });
@@ -23,6 +27,7 @@ export function LoginForm({ configured, signedOut, maxDevices = 2 }: { configure
   }, [state]);
   const onCodeStep = shownMode === "code" && state.mode === "code" && state.step === "code" && !editingId;
   const showError = state.error && state.mode === shownMode && !editingId;
+  const [schoolId, setSchoolId] = useState("");
 
   const tab = (m: "password" | "code", text: string) => (
     <button type="button" role="tab" aria-selected={shownMode === m}
@@ -51,6 +56,16 @@ export function LoginForm({ configured, signedOut, maxDevices = 2 }: { configure
           <p className="rounded-lg bg-highlight-100 px-3 py-2 text-sm text-[#7a5300]">{t("login.notConfigured")}</p>
         )}
         <input type="hidden" name="mode" value={shownMode} />
+        {schools && (
+          <label className="block">
+            <input type="hidden" name="portal" value="school" />
+            <span className={label}>{t("login.school.pick")}</span>
+            <select name="school" value={schoolId} onChange={(e) => setSchoolId(e.target.value)} required className={`${input} bg-white`}>
+              <option value="" disabled>{t("login.school.choose")}</option>
+              {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          </label>
+        )}
 
         {onCodeStep ? (
           <>
