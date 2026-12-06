@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { optionLetter, toBanglaDigits, type MessageKey } from "@rupshi/shared";
 import { useT } from "@/lib/i18n-client";
+import { appendSpoken, VoiceButton } from "@/components/VoiceInput";
 import { cn } from "@/lib/cn";
 import { Badge, Button, Card } from "@/components/ui";
 import { pickInput, SubjectPicker, type SubjectPick, type PickSubject } from "@/components/school/SubjectPicker";
@@ -199,7 +200,8 @@ function QuestionForm({ subjects, start: initial, question, onDone, onCancel }: 
           </select>
         </label>
       </div>
-      <label className={label}>{t("admin.qbank.field.prompt")}
+      <label className={label}><span className="flex flex-wrap items-center justify-between gap-2">{t("admin.qbank.field.prompt")}
+          <VoiceButton lang={lang} onText={(x) => setPrompt((v) => appendSpoken(v, x).slice(0, 3000))} /></span>
         <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={type === "written" ? 6 : 3} maxLength={3000} className={pickInput} />
       </label>
       {type === "mcq" ? (
@@ -220,11 +222,13 @@ function QuestionForm({ subjects, start: initial, question, onDone, onCancel }: 
         </>
       ) : (
         <>
-          <label className={label}>{t("admin.qbank.field.modelAnswer")} ({t("school.bank.teacherOnly")})
+          <label className={label}><span className="flex flex-wrap items-center justify-between gap-2">{t("admin.qbank.field.modelAnswer")} ({t("school.bank.teacherOnly")})
+          <VoiceButton lang={lang} onText={(x) => setModelAnswer((v) => appendSpoken(v, x).slice(0, 4000))} /></span>
             <textarea value={modelAnswer} onChange={(e) => setModelAnswer(e.target.value)} rows={5} maxLength={4000} className={pickInput} />
           </label>
           <div className="grid gap-3 sm:grid-cols-3">
-            <label className={cn(label, "sm:col-span-2")}>{t("admin.qbank.field.rubric")}
+            <label className={cn(label, "sm:col-span-2")}><span className="flex flex-wrap items-center justify-between gap-2">{t("admin.qbank.field.rubric")}
+          <VoiceButton lang={lang} onText={(x) => setRubric((v) => appendSpoken(v, x).slice(0, 4000))} /></span>
               <input value={rubric} onChange={(e) => setRubric(e.target.value)} maxLength={4000} placeholder={t("school.bank.rubricExample")} className={pickInput} />
             </label>
             <label className={label}>{t("school.hw.total")}
@@ -233,7 +237,8 @@ function QuestionForm({ subjects, start: initial, question, onDone, onCancel }: 
           </div>
         </>
       )}
-      <label className={label}>{t("school.bank.explanation")}
+      <label className={label}><span className="flex flex-wrap items-center justify-between gap-2">{t("school.bank.explanation")}
+          <VoiceButton lang={lang} onText={(x) => setExplanation((v) => appendSpoken(v, x).slice(0, 4000))} /></span>
         <input value={explanation} onChange={(e) => setExplanation(e.target.value)} maxLength={4000} className={pickInput} />
       </label>
       <div className="flex flex-wrap gap-2">

@@ -234,6 +234,33 @@ select public.delete_school_question((select v from ids where k = 'q1'));
 reset role;
 select pg_temp.check((select count(*) = 5 from public.homework_items where homework_id = (select v from ids where k = 'hw')), 'given homework keeps its questions');
 
+
+-- optional AI marking from a school package (6 Dec)
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000d3');
+select pg_temp.check((select (public.school_ai_status() ->> 'credits')::int = 0), 'a school starts with no AI credits');
+select pg_temp.check((select jsonb_array_length(public.school_ai_status() -> 'packages') = 3), 'teachers see the AI packages');
+select pg_temp.refused($$select public.buy_school_ai_package('nope')$$, 'an unknown package is refused');
+select pg_temp.check((select public.buy_school_ai_package('p50') = 50), 'a teacher buys a package (demo payment adds credits)');
+select pg_temp.check((select jsonb_array_length(public.school_ai_status() -> 'purchases') = 1), 'the purchase is listed');
+select pg_temp.refused($$select public.school_ai_take_credit((select v from ids where k = 'a1'))$$, 'only the server takes a credit');
+select pg_temp.refused($$select public.school_ai_refund((select v from ids where k = 'a'))$$, 'only the server gives a credit back');
+select pg_temp.refused($$update public.schools set ai_credits = 999$$, 'nobody changes credits directly');
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000d5');
+select pg_temp.check((select (public.school_ai_status() ->> 'credits')::int = 0), 'another school''s credits are separate');
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000d4');
+select pg_temp.refused($$select public.buy_school_ai_package('p50')$$, 'students cannot buy AI packages');
+select pg_temp.refused($$select public.school_ai_status()$$, 'students cannot see AI credits');
+reset role;
+set local role service_role;
+select pg_temp.check((select public.school_ai_take_credit((select v from ids where k = 'a1')) = (select v from ids where k = 'a')), 'AI marking takes one credit from the homework''s school');
+select public.school_ai_refund((select v from ids where k = 'a'));
+reset role;
+select pg_temp.check((select ai_credits = 50 from public.schools where id = (select v from ids where k = 'a')), 'a failed AI marking gives the credit back');
+update public.schools set ai_credits = 0 where id = (select v from ids where k = 'a');
+set local role service_role;
+select pg_temp.refused($$select public.school_ai_take_credit((select v from ids where k = 'a1'))$$, 'no credits: AI marking is refused');
+reset role;
+
 reset role;
 rollback;
 \echo ALL SCHOOL BANK TESTS PASSED

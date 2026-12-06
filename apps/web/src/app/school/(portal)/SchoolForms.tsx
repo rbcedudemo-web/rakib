@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toBanglaDigits, type MessageKey } from "@rupshi/shared";
 import { useT } from "@/lib/i18n-client";
+import { appendSpoken, VoiceButton } from "@/components/VoiceInput";
 import { Button, Card } from "@/components/ui";
 import { deleteHomework, markHomework } from "@/lib/school/actions";
 
@@ -51,7 +52,8 @@ export function MarkForm({ submissionId, total, marks, feedback }: { submissionI
           <input type="number" min={0} max={total} step="0.5" value={value} onChange={(e) => setValue(e.target.value)} className={`${input} w-28`} />
         </label>
         <label className="min-w-0 flex-1 space-y-1 text-sm font-semibold text-neutral-800">
-          {t("school.hw.comment")}
+          <span className="flex flex-wrap items-center justify-between gap-2">{t("school.hw.comment")}
+            <VoiceButton onText={(x) => setNote((n) => appendSpoken(n, x).slice(0, 2000))} /></span>
           <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} className={input} />
         </label>
         <Button type="button" disabled={pending || value === ""} onClick={() => start(async () => {

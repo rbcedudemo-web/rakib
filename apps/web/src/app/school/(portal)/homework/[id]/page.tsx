@@ -26,7 +26,8 @@ export default async function HomeworkPage({ params }: { params: Promise<{ id: s
   const num = (n: number | string) => (locale === "bn" ? toBanglaDigits(n) : String(n));
   const when = new Intl.DateTimeFormat(locale === "bn" ? "bn-BD" : "en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Dhaka" });
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("homework_view", { p_id: id });
+  const [{ data, error }, ai] = await Promise.all([supabase.rpc("homework_view", { p_id: id }), supabase.rpc("school_ai_status")]);
+  const aiCredits = Number((ai.data as { credits?: number } | null)?.credits ?? 0);
   if (error || !data) notFound();
   const v = data as View;
   const h = v.homework;
@@ -129,7 +130,7 @@ export default async function HomeworkPage({ params }: { params: Promise<{ id: s
                                 </ul>
                               )}
                               {a.details?.teacherNote && <p className="text-xs text-[#7a5300]">🤖 {t("school.hw.aiNote")}: {a.details.teacherNote}</p>}
-                              {(a.answer_text || a.image_paths.length > 0 || a.status === "teacher") && <AnswerMarkForm answer={a} max={Number(it.marks)} />}
+                              {(a.answer_text || a.image_paths.length > 0 || a.status === "teacher") && <AnswerMarkForm answer={a} max={Number(it.marks)} aiCredits={aiCredits} />}
                             </>
                           )}
                         </li>
