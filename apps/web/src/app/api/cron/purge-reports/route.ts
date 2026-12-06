@@ -30,7 +30,9 @@ export async function GET(request: NextRequest) {
     }
     const { data: deleted, error } = await admin.rpc("purge_old_reports");
     if (error) throw error;
-    return NextResponse.json({ ok: true, photos: all.length, exams: deleted });
+    // Contact-page messages older than a year (D13). Before that migration runs the function is missing: not an error.
+    const { data: messages } = await admin.rpc("purge_old_contact_messages");
+    return NextResponse.json({ ok: true, photos: all.length, exams: deleted, messages: messages ?? 0 });
   } catch (e) {
     console.error("report clean-up failed", e);
     return NextResponse.json({ ok: false }, { status: 500 });
