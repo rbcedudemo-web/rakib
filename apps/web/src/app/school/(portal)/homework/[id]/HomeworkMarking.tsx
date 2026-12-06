@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toBanglaDigits, type MessageKey } from "@rupshi/shared";
 import { useT } from "@/lib/i18n-client";
@@ -8,6 +9,7 @@ import { Badge, Button } from "@/components/ui";
 import { aiMarkHomeworkNow, markHomeworkAnswer } from "@/lib/school/bank-actions";
 import { markHomework } from "@/lib/school/actions";
 import type { HomeworkAnswerView } from "@/lib/school/types";
+import { appendSpoken, VoiceButton } from "@/components/VoiceInput";
 
 const input = "w-full rounded-[10px] border border-neutral-300 bg-white px-3 py-2 text-base focus:border-primary-600 focus:outline-none";
 
@@ -20,10 +22,11 @@ export function StatusBadge({ status }: { status: HomeworkAnswerView["status"] }
 }
 
 /**
- * Marks and advice for one written answer. AI's marks are filled in; the teacher's save always
- * wins and can be changed again later. "AI দিয়ে দেখাও" for an answer that still waits.
+ * Marks and advice for one written answer, given by the teacher (advice can be spoken).
+ * "AI দিয়ে দেখাও" is optional: it uses one credit of the school's AI package. The teacher's
+ * save always wins and can be changed again later.
  */
-export function AnswerMarkForm({ answer, max }: { answer: HomeworkAnswerView; max: number }) {
+export function AnswerMarkForm({ answer, max, aiCredits }: { answer: HomeworkAnswerView; max: number; aiCredits: number }) {
   const { t, locale } = useT();
   const router = useRouter();
   const num = (n: number) => (locale === "bn" ? toBanglaDigits(n) : String(n));
@@ -39,7 +42,8 @@ export function AnswerMarkForm({ answer, max }: { answer: HomeworkAnswerView; ma
           <input type="number" min={0} max={max} step="0.5" value={value} onChange={(e) => setValue(e.target.value)} className={`${input} w-28`} />
         </label>
         <label className="min-w-0 flex-1 space-y-1 text-sm font-semibold text-neutral-800">
-          {t("school.hw.advice")}
+          <span className="flex flex-wrap items-center justify-between gap-2">{t("school.hw.advice")}
+            <VoiceButton onText={(x) => setNote((n) => appendSpoken(n, x).slice(0, 2000))} /></span>
           <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} rows={2} className={input} />
         </label>
       </div>
@@ -49,13 +53,17 @@ export function AnswerMarkForm({ answer, max }: { answer: HomeworkAnswerView; ma
           setMsg(r.ok ? { ok: true, key: "school.hw.marksSaved" } : { ok: false, key: r.error });
           if (r.ok) router.refresh();
         })}>{t(answer.status === "teacher" ? "school.hw.changeMarks" : answer.status === "ai" ? "school.hw.keepOrChange" : "school.hw.saveMarks")}</Button>
-        {answer.status === "pending" && (
+        {answer.status === "pending" && (aiCredits > 0 ? (
           <Button type="button" variant="secondary" disabled={pending} onClick={() => start(async () => {
             const r = await aiMarkHomeworkNow(answer.id);
             setMsg(r.ok ? { ok: true, key: "school.hw.aiDone" } : { ok: false, key: r.error });
             router.refresh();
-          })}>{pending ? t("school.hw.aiWorking") : t("aimark.one")}</Button>
-        )}
+          })}>{pending ? t("school.hw.aiWorking") : `🤖 ${t("aimark.one")} (${t("school.ai.left", { n: num(aiCredits) })})`}</Button>
+        ) : (
+          <Link href="/school/ai" className="inline-flex min-h-11 items-center rounded-[10px] px-3 text-sm font-semibold text-neutral-600 ring-1 ring-neutral-300 hover:ring-primary-600">
+            🤖 {t("aimark.one")} · <span className="ml-1 text-primary-700">{t("school.ai.buyFirst")}</span>
+          </Link>
+        ))}
       </div>
       {msg && <p role={msg.ok ? "status" : "alert"} className={msg.ok ? "text-sm font-semibold text-primary-700" : "text-sm font-semibold text-accent-700"}>{t(msg.key)}</p>}
     </div>
@@ -72,7 +80,8 @@ export function OverallComment({ submissionId, feedback }: { submissionId: strin
   return (
     <div className="flex flex-wrap items-end gap-2 border-t border-neutral-200 pt-3">
       <label className="min-w-0 flex-1 space-y-1 text-sm font-semibold text-neutral-800">
-        {t("school.hw.overall")}
+        <span className="flex flex-wrap items-center justify-between gap-2">{t("school.hw.overall")}
+          <VoiceButton onText={(x) => setNote((n) => appendSpoken(n, x).slice(0, 2000))} /></span>
         <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} className={input} />
       </label>
       <Button type="button" variant="secondary" disabled={pending} onClick={() => start(async () => {

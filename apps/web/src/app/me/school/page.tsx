@@ -5,12 +5,10 @@ import { getT } from "@/lib/i18n-server";
 import { createClient } from "@/lib/supabase/server";
 import type { MyHomework, MyHomeworkItem } from "@/lib/school/types";
 import { Badge, Card } from "@/components/ui";
-import { AutoRefresh } from "@/components/ai/AutoRefresh";
 import { HomeworkAnswer } from "./HomeworkAnswer";
 import { HomeworkQuestions } from "./HomeworkQuestions";
 
 export const metadata = { title: "My School" };
-export const maxDuration = 60; // AI marks written answers right after they are sent
 
 /** আমার স্কুল: homework from the student's school (when the school is on the LMS). */
 export default async function MySchoolPage() {
@@ -25,9 +23,6 @@ export default async function MySchoolPage() {
   const paths = list.flatMap((h) => (h.items ?? []).flatMap((i) => i.image_paths));
   const { data: signed } = paths.length ? await supabase.storage.from("answer-sheets").createSignedUrls(paths, 3600) : { data: [] };
   const url = new Map<string, string>((signed ?? []).filter((x) => x.path && x.signedUrl).map((x) => [x.path as string, x.signedUrl as string]));
-  // AI marks written answers a few seconds after they are sent: refresh meanwhile.
-  const aiWaiting = list.some((h) => h.submitted_at && Date.now() - new Date(h.submitted_at).getTime() < 180_000
-    && (h.items ?? []).some((i) => i.status === "pending"));
 
   /** A sent homework with questions: each answer with marks, advice and (after the due time) the right answer. */
   const results = (items: MyHomeworkItem[]) => (
@@ -78,7 +73,6 @@ export default async function MySchoolPage() {
 
   return (
     <main className="page max-w-3xl space-y-4 py-6">
-      {aiWaiting && <AutoRefresh everyMs={6000} forMs={150_000} />}
       <div>
         <h1 className="text-2xl font-bold text-neutral-900 sm:text-3xl">🏫 {t("home.lms")}</h1>
         <div className="mt-1 flex flex-wrap items-center gap-2 text-neutral-700">

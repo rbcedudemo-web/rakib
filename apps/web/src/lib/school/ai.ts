@@ -87,19 +87,3 @@ export async function aiMarkHomeworkAnswer(answerId: string): Promise<HomeworkAi
     return { ok: false, error: "aiFailed" };
   }
 }
-
-/** After a student sends answers: AI marks every written answer that waits. */
-export async function aiMarkHomeworkSubmission(submissionId: string): Promise<void> {
-  if (!hasAiKey() || !process.env.SUPABASE_SERVICE_ROLE_KEY) return;
-  try {
-    const { data } = await createAdminClient()
-      .from("homework_answers")
-      .select("id")
-      .eq("submission_id", submissionId)
-      .eq("status", "pending")
-      .is("details", null);
-    await Promise.all((data ?? []).map((a) => aiMarkHomeworkAnswer(a.id as string)));
-  } catch (err) {
-    console.error("homework ai marking after submit failed", err);
-  }
-}

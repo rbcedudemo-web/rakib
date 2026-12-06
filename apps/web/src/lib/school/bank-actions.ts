@@ -1,12 +1,10 @@
 "use server";
 
-import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { isUuid, type MessageKey } from "@rupshi/shared";
 import { createClient, getSession } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { hasAiKey } from "@/lib/ai/common";
-import { aiMarkHomeworkAnswer, aiMarkHomeworkSubmission, type HomeworkAiError } from "./ai";
+import { aiMarkHomeworkAnswer, type HomeworkAiError } from "./ai";
 import type { BankQuestion } from "./types";
 
 export type BankResult = { ok: true; id?: string; count?: number } | { ok: false; error: MessageKey };
@@ -16,6 +14,7 @@ const KNOWN = new Set<string>([
   "school.error.title", "school.error.total", "school.error.due", "school.error.marks", "school.error.sentOnce",
   "school.bank.error.bad", "school.bank.error.mcq", "school.bank.error.modelAnswer", "school.bank.error.chapter",
   "school.bank.error.missing", "school.bank.error.tooMany", "exam.error.tooManyPhotos",
+  "school.ai.error.noCredits", "school.ai.error.package",
 ]);
 function fail(error: { hint?: string | null; message?: string } | null): { ok: false; error: MessageKey } {
   const hint = error?.hint ?? "";
@@ -179,6 +178,33 @@ const AI_ERRORS: Record<HomeworkAiError, MessageKey> = {
 };
 
 /** "AI দিয়ে দেখাও" on one waiting written answer (school staff of that homework). */
+export interface SchoolAiStatus {
+  credits: number;
+  used: number;
+  packages: { code: string; credits: number; price: number }[];
+  purchases: { credits: number; price: number; status: string; at: string; by: string | null }[];
+}
+
+/** The school's AI marking credits and packages (school staff). */
+export async function loadSchoolAi(): Promise<SchoolAiStatus | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("school_ai_status");
+  if (error) {
+    console.error("school_ai_status failed", error);
+    return null;
+  }
+  return data as SchoolAiStatus;
+}
+
+/** Demo payment: adds the package's credits at once (no money moves in the demo). */
+export async function buySchoolAiPackage(code: string): Promise<BankResult> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("buy_school_ai_package", { p_code: code.slice(0, 30) });
+  if (error) return fail(error);
+  revalidatePath("/school", "layout");
+  return { ok: true, count: data as number };
+}
+
 export async function aiMarkHomeworkNow(answerId: string): Promise<BankResult> {
   if (!isUuid(answerId)) return { ok: false, error: "school.error.notYours" };
   if (!process.env.SUPABASE_SERVICE_ROLE_KEY) return { ok: false, error: "aimark.error.noKey" };
@@ -191,7 +217,13 @@ export async function aiMarkHomeworkNow(answerId: string): Promise<BankResult> {
   const supabase = await createClient();
   const { error } = await supabase.rpc("homework_view", { p_id: row.submission.homework_id }); // checks who may
   if (error) return fail(error);
+  // One credit of the school's AI package per answer; given back when AI could not mark it.
+  const admin = createAdminClient();
+  const take = await admin.rpc("school_ai_take_credit", { p_answer_id: answerId });
+  if (take.error) return fail(take.error);
+  const school = take.data as string;
   const r = await aiMarkHomeworkAnswer(answerId);
+  if (!r.ok || !r.readable) await admin.rpc("school_ai_refund", { p_school: school });
   if (!r.ok) return { ok: false, error: AI_ERRORS[r.error] };
   revalidatePath("/school", "layout");
   return r.readable ? { ok: true } : { ok: false, error: "school.ai.unreadable" };
@@ -213,8 +245,8 @@ export async function submitHomeworkAnswers(homeworkId: string, answers: AnswerI
     })),
   });
   if (error) return fail(error);
+  // Written answers wait for the teacher (AI marking only when a teacher asks, from a paid package).
   const r = data as { id: string; waiting: number };
-  if (r.waiting > 0 && hasAiKey()) after(() => aiMarkHomeworkSubmission(r.id));
   revalidatePath("/me/school");
   return { ok: true, id: r.id };
 }

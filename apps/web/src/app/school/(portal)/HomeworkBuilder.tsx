@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toBanglaDigits, type MessageKey } from "@rupshi/shared";
 import { useT } from "@/lib/i18n-client";
+import { appendSpoken, VoiceButton } from "@/components/VoiceInput";
 import { cn } from "@/lib/cn";
 import { Badge, Button, Card } from "@/components/ui";
 import { pickInput, SubjectPicker, useSubjectLabels, type PickSubject, type SubjectPick } from "@/components/school/SubjectPicker";
@@ -75,7 +76,8 @@ export function HomeworkBuilder({ subjects }: { subjects: PickSubject[] }) {
       <label className={label}>{t("school.hw.title")}
         <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={150} placeholder={t("school.hw.titleHint")} className={pickInput} />
       </label>
-      <label className={label}>{t("school.hw.instructions")}
+      <label className={label}><span className="flex flex-wrap items-center justify-between gap-2">{t("school.hw.instructions")}
+          <VoiceButton lang={"bn"} onText={(x) => setInstructions((v) => appendSpoken(v, x).slice(0, 4000))} /></span>
         <textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} maxLength={4000} rows={3} className={pickInput} />
       </label>
 
@@ -223,10 +225,12 @@ function NewQuestion({ onAdd }: { onAdd: (prompt: string, modelAnswer: string, m
   if (!open) return <Button type="button" variant="secondary" onClick={() => setOpen(true)}>✍ {t("school.hw.typeQuestion")}</Button>;
   return (
     <div className="space-y-2 rounded-[10px] border border-neutral-200 p-3">
-      <label className={label}>{t("school.hw.typeQuestion")}
+      <label className={label}><span className="flex flex-wrap items-center justify-between gap-2">{t("school.hw.typeQuestion")}
+          <VoiceButton lang={"bn"} onText={(x) => setPrompt((v) => appendSpoken(v, x).slice(0, 3000))} /></span>
         <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={4} maxLength={3000} className={pickInput} />
       </label>
-      <label className={label}>{t("school.hw.modelAnswerOptional")}
+      <label className={label}><span className="flex flex-wrap items-center justify-between gap-2">{t("school.hw.modelAnswerOptional")}
+          <VoiceButton lang={"bn"} onText={(x) => setAnswer((v) => appendSpoken(v, x).slice(0, 4000))} /></span>
         <textarea value={answer} onChange={(e) => setAnswer(e.target.value)} rows={3} maxLength={4000} className={pickInput} />
       </label>
       <label className={cn(label, "max-w-[10rem]")}>{t("school.hw.marks")}
