@@ -104,3 +104,30 @@ export function AccountActive({ id, active }: { id: string; active: boolean }) {
     </Button>
   );
 }
+
+/** RBC admin: the school's short letters used in generated school IDs (e.g. RHS). */
+export function SchoolCodeForm({ schoolId, code }: { schoolId: string; code: string | null }) {
+  const { t } = useT();
+  const router = useRouter();
+  const [value, setValue] = useState(code ?? "");
+  const [error, setError] = useState<MessageKey | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [pending, start] = useTransition();
+  return (
+    <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => {
+      e.preventDefault(); setError(null); setSaved(false);
+      start(async () => {
+        const { setSchoolCode } = await import("@/lib/school/foundation-actions");
+        const r = await setSchoolCode(schoolId, value);
+        if (!r.ok) return setError(r.error);
+        setSaved(true); router.refresh();
+      });
+    }}>
+      <label className="text-sm text-neutral-700" htmlFor={`code-${schoolId}`}>{t("school.admin.code")}</label>
+      <input id={`code-${schoolId}`} value={value} onChange={(e) => setValue(e.target.value.toUpperCase())} maxLength={6} placeholder="RHS" className={`${input} w-28 uppercase`} />
+      <Button type="submit" variant="secondary" disabled={pending}>{t("school.save")}</Button>
+      {saved && <span className="text-sm text-primary-700">✓</span>}
+      <Err k={error} />
+    </form>
+  );
+}

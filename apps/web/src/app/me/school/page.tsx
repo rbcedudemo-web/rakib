@@ -1,5 +1,9 @@
 import Link from "next/link";
-import { optionLetter, toBanglaDigits } from "@rupshi/shared";
+import { dhakaDay, optionLetter, toBanglaDigits } from "@rupshi/shared";
+import { SchoolJoin, type MySchool } from "@/components/school/SchoolJoin";
+import { MySchoolRoutine, type MyRoutine } from "@/components/school/MySchoolRoutine";
+import { MySchoolNotices, type MyNotices } from "@/components/school/MySchoolNotices";
+import { MyExamResults, type MyExam, type MyExamSlot } from "@/components/school/MyExamResults";
 import { requireRole } from "@/lib/auth/guards";
 import { getT } from "@/lib/i18n-server";
 import { createClient } from "@/lib/supabase/server";
@@ -17,8 +21,12 @@ export default async function MySchoolPage() {
   const num = (n: number | string) => (locale === "bn" ? toBanglaDigits(n) : String(n));
   const when = new Intl.DateTimeFormat(locale === "bn" ? "bn-BD" : "en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Dhaka" });
   const supabase = await createClient();
-  const [{ data: school }, { data: hw }] = await Promise.all([supabase.rpc("my_school"), supabase.rpc("my_homework")]);
-  const s = (school ?? {}) as { name: string | null; registered: boolean };
+  const [{ data: school }, { data: hw }, { data: routine }, { data: examResults }, { data: examRoutine }, { data: notices }] = await Promise.all([
+    supabase.rpc("my_school"), supabase.rpc("my_homework"), supabase.rpc("my_school_routine"),
+    supabase.rpc("my_exam_results"), supabase.rpc("my_exam_routine"), supabase.rpc("my_school_notices"),
+  ]);
+  const mine = (routine ?? {}) as MyRoutine;
+  const s = (school ?? {}) as MySchool;
   const list = (hw ?? []) as MyHomework[];
   const paths = list.flatMap((h) => (h.items ?? []).flatMap((i) => i.image_paths));
   const { data: signed } = paths.length ? await supabase.storage.from("answer-sheets").createSignedUrls(paths, 3600) : { data: [] };
@@ -81,11 +89,20 @@ export default async function MySchoolPage() {
           <Link href="/me/settings#school" className="text-sm font-semibold text-primary-700 hover:underline">{t("school.my.change")}</Link>
         </div>
       </div>
+      <SchoolJoin school={s} />
       {!s.registered ? (
         <Card className="text-neutral-700">{t("report.school.later")}</Card>
-      ) : list.length === 0 ? (
-        <Card className="text-neutral-600">{t("school.my.empty")}</Card>
+      ) : s.status !== "approved" ? (
+        <Card className="text-neutral-700">{t("school.join.homeworkAfter")}</Card>
       ) : (
+        <>
+          <MySchoolNotices data={(notices ?? { notices: [], calendar: [] }) as MyNotices} t={t} locale={locale} />
+          <MySchoolRoutine r={mine} t={t} locale={locale} todayWeekday={dhakaDay().weekday} />
+          <MyExamResults results={(examResults ?? []) as MyExam[]} routine={(examRoutine ?? []) as MyExamSlot[]} t={t} locale={locale} />
+          <h2 className="pt-1 text-lg font-bold text-neutral-900">{t("school.hw.title.list")}</h2>
+          {list.length === 0 ? (
+            <Card className="text-neutral-600">{t("school.my.empty")}</Card>
+          ) : (
         <ul className="space-y-3">
           {list.map((h) => (
             <li key={h.id}>
@@ -129,6 +146,8 @@ export default async function MySchoolPage() {
             </li>
           ))}
         </ul>
+          )}
+        </>
       )}
     </main>
   );

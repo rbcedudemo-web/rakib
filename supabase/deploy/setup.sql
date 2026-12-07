@@ -4684,6 +4684,2076 @@ begin
 end $$;
 
 
+-- >>> migrations/20261207000100_school_foundation.sql
+-- =============================================================================
+-- School LMS part 1 (foundation): academic year, class sections, the student
+-- roster from Excel, and matching students to the roster.
+--
+-- Rakib, 7 Dec: the school uploads its student list (class, section, roll, name,
+-- school ID, guardian numbers). A student who picks the school is NOT linked
+-- until the school approves (match by class + section + roll), or at once when
+-- the student types the school ID from the list. Guardian numbers are for SMS
+-- only, 1-3 per student, and siblings may share them.
+--
+-- How the link works: profiles.school_id stays "the school this person belongs
+-- to" (all earlier homework, report and staff functions use it). A student's
+-- pick now goes to profiles.requested_school_id; school_id is filled only on
+-- approval. Students already linked before this migration stay linked.
+-- =============================================================================
+
+-- ---------------------------------------------------------------- schools ----
+-- Short letters for generated school IDs, e.g. RHS -> RHS-27-09ক-12. Set by RBC admin.
+alter table public.schools add column if not exists code text
+  check (code is null or code ~ '^[A-Z]{2,6}$');
+create unique index if not exists schools_code_key on public.schools (code) where code is not null;
+
+-- -------------------------------------------------------- academic years ----
+create table if not exists public.school_years (
+  id          uuid primary key default gen_random_uuid(),
+  school_id   uuid not null references public.schools(id) on delete cascade,
+  name        text not null check (char_length(btrim(name)) between 2 and 20),
+  starts_on   date not null,
+  ends_on     date not null check (ends_on > starts_on),
+  is_current  boolean not null default false,
+  created_at  timestamptz not null default now(),
+  unique (school_id, name)
+);
+create unique index if not exists school_years_one_current on public.school_years (school_id) where is_current;
+
+-- -------------------------------------------------------------- sections ----
+create table if not exists public.school_sections (
+  id                uuid primary key default gen_random_uuid(),
+  school_id         uuid not null references public.schools(id) on delete cascade,
+  year_id           uuid not null references public.school_years(id) on delete cascade,
+  class_id          smallint not null check (class_id between 6 and 12),
+  name              text not null check (char_length(btrim(name)) between 1 and 20),
+  group_code        text check (group_code is null or group_code in ('science', 'commerce', 'arts')),
+  class_teacher_id  uuid references public.profiles(id) on delete set null,
+  sort              integer not null default 0,
+  created_at        timestamptz not null default now(),
+  unique (year_id, class_id, name)
+);
+create index if not exists school_sections_school_idx on public.school_sections (school_id, class_id);
+
+-- ---------------------------------------------------------------- roster ----
+create table if not exists public.school_roster (
+  id               uuid primary key default gen_random_uuid(),
+  school_id        uuid not null references public.schools(id) on delete cascade,
+  section_id       uuid not null references public.school_sections(id) on delete cascade,
+  roll             integer not null check (roll between 1 and 999),
+  name             text not null check (char_length(btrim(name)) between 1 and 120),
+  school_code      text not null check (char_length(school_code) between 3 and 40),
+  guardian_phones  text[] not null default '{}' check (cardinality(guardian_phones) <= 3),
+  student_id       uuid unique references public.profiles(id) on delete set null,
+  created_at       timestamptz not null default now(),
+  updated_at       timestamptz not null default now(),
+  unique (section_id, roll),
+  unique (school_id, school_code)
+);
+
+alter table public.profiles add column if not exists requested_school_id uuid references public.schools(id) on delete set null;
+alter table public.profiles add column if not exists roster_id uuid references public.school_roster(id) on delete set null;
+
+-- One open request per student (re-asking updates it).
+create table if not exists public.school_join_requests (
+  student_id   uuid primary key references public.profiles(id) on delete cascade,
+  school_id    uuid not null references public.schools(id) on delete cascade,
+  section_id   uuid references public.school_sections(id) on delete set null,
+  roll         integer check (roll is null or roll between 1 and 999),
+  roster_id    uuid references public.school_roster(id) on delete set null,
+  status       text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
+  how          text check (how is null or how in ('code', 'school')),
+  decided_by   uuid references public.profiles(id) on delete set null,
+  created_at   timestamptz not null default now(),
+  decided_at   timestamptz
+);
+
+-- RPC only: nobody reads or writes these tables directly.
+alter table public.school_years enable row level security;
+alter table public.school_sections enable row level security;
+alter table public.school_roster enable row level security;
+alter table public.school_join_requests enable row level security;
+revoke all on public.school_years, public.school_sections, public.school_roster, public.school_join_requests from anon, authenticated;
+grant all on public.school_years, public.school_sections, public.school_roster, public.school_join_requests to service_role;
+
+-- Students may not set these on their own row either.
+create or replace function public.guard_profile_update()
+returns trigger
+language plpgsql security invoker set search_path = '' as $$
+begin
+  if current_user in ('authenticated', 'anon') and not public.is_admin() then
+    if new.role        is distinct from old.role
+    or new.phone       is distinct from old.phone
+    or new.student_code is distinct from old.student_code
+    or new.class_id    is distinct from old.class_id
+    or new.group_code  is distinct from old.group_code
+    or new.version     is distinct from old.version
+    or new.is_active   is distinct from old.is_active
+    or new.enrolled_at is distinct from old.enrolled_at
+    or new.school_id   is distinct from old.school_id
+    or new.requested_school_id is distinct from old.requested_school_id
+    or new.roster_id   is distinct from old.roster_id then
+      raise exception 'only an admin can change these profile fields' using errcode = '42501';
+    end if;
+  end if;
+  return new;
+end $$;
+
+-- --------------------------------------------------------------- helpers ----
+-- School IDs are compared without spaces, in capitals, with Bangla digits as 0-9.
+create or replace function public.norm_school_code(p text)
+returns text
+language sql immutable set search_path = '' as $$
+  select upper(regexp_replace(translate(coalesce(p, ''), '০১২৩৪৫৬৭৮৯', '0123456789'), '\s', '', 'g'))
+$$;
+
+create or replace function public.school_current_year(p_school uuid)
+returns uuid
+language sql stable security definer set search_path = '' as $$
+  select id from public.school_years where school_id = p_school and is_current
+$$;
+
+-- --------------------------------------------- RBC admin: school short code ----
+create or replace function public.set_school_code(p_id uuid, p_code text)
+returns void
+language plpgsql security definer set search_path = '' as $$
+declare v text := nullif(upper(btrim(coalesce(p_code, ''))), '');
+begin
+  if not public.is_admin() then raise exception 'admin only' using errcode = '42501'; end if;
+  if v is not null and v !~ '^[A-Z]{2,6}$' then
+    raise exception 'bad code' using errcode = '22023', hint = 'school.error.code';
+  end if;
+  if v is not null and exists (select 1 from public.schools where code = v and id <> p_id) then
+    raise exception 'code taken' using errcode = '23505', hint = 'school.error.codeTaken';
+  end if;
+  update public.schools set code = v where id = p_id;
+  if not found then raise exception 'no such school' using errcode = 'P0002', hint = 'school.error.notFound'; end if;
+end $$;
+
+-- The RBC admin's school list, now with the LMS foundation numbers.
+create or replace function public.admin_schools()
+returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare v jsonb;
+begin
+  if not public.is_admin() then raise exception 'admin only' using errcode = '42501'; end if;
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'id', s.id, 'name', s.name, 'district', s.district, 'is_registered', s.is_registered, 'code', s.code,
+           'students', (select count(*) from public.profiles p where p.school_id = s.id and p.role::text = 'student'),
+           'teachers', (select count(*) from public.profiles p where p.school_id = s.id and p.role::text = 'school_teacher'),
+           'homework', (select count(*) from public.homework h where h.school_id = s.id),
+           'year', (select y.name from public.school_years y where y.school_id = s.id and y.is_current),
+           'sections', (select count(*) from public.school_sections c join public.school_years y on y.id = c.year_id and y.is_current where c.school_id = s.id),
+           'roster', (select count(*) from public.school_roster r join public.school_sections c on c.id = r.section_id
+                        join public.school_years y on y.id = c.year_id and y.is_current where r.school_id = s.id),
+           'matched', (select count(*) from public.school_roster r join public.school_sections c on c.id = r.section_id
+                        join public.school_years y on y.id = c.year_id and y.is_current where r.school_id = s.id and r.student_id is not null),
+           'pending', (select count(*) from public.school_join_requests j where j.school_id = s.id and j.status = 'pending'),
+           'admins', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', p.full_name, 'phone', p.phone, 'active', p.is_active) order by p.full_name), '[]'::jsonb)
+                        from public.profiles p where p.school_id = s.id and p.role::text = 'school_admin')
+         ) order by s.name), '[]'::jsonb) into v
+    from public.schools s;
+  return v;
+end $$;
+
+-- ------------------------------------------- school: year and sections ----
+-- Everything the "শ্রেণি ও শাখা" page needs: years, the current year's sections
+-- with roster numbers, and the school's teachers (for the class teacher list).
+create or replace function public.school_setup()
+returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); v_year uuid; v jsonb;
+begin
+  if not public.is_school_staff() then raise exception 'school staff only' using errcode = '42501'; end if;
+  v_year := public.school_current_year(v_school);
+  select jsonb_build_object(
+    'code', (select code from public.schools where id = v_school),
+    'year', (select jsonb_build_object('id', y.id, 'name', y.name, 'starts_on', y.starts_on, 'ends_on', y.ends_on)
+               from public.school_years y where y.id = v_year),
+    'years', (select coalesce(jsonb_agg(jsonb_build_object('id', y.id, 'name', y.name, 'current', y.is_current) order by y.starts_on desc), '[]'::jsonb)
+                from public.school_years y where y.school_id = v_school),
+    'sections', (select coalesce(jsonb_agg(jsonb_build_object(
+                    'id', c.id, 'class_id', c.class_id, 'name', c.name, 'group_code', c.group_code,
+                    'class_teacher_id', c.class_teacher_id, 'class_teacher', t.full_name,
+                    'roster', (select count(*) from public.school_roster r where r.section_id = c.id),
+                    'matched', (select count(*) from public.school_roster r where r.section_id = c.id and r.student_id is not null)
+                  ) order by c.class_id, c.sort, c.name), '[]'::jsonb)
+                   from public.school_sections c left join public.profiles t on t.id = c.class_teacher_id
+                  where c.year_id = v_year),
+    'teachers', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', p.full_name) order by p.full_name), '[]'::jsonb)
+                   from public.profiles p where p.school_id = v_school and p.role::text in ('school_teacher', 'school_admin') and p.is_active),
+    'pending', (select count(*) from public.school_join_requests j where j.school_id = v_school and j.status = 'pending')
+  ) into v;
+  return v;
+end $$;
+
+-- Start a new academic year and make it the current one (school admin).
+create or replace function public.save_school_year(p_name text, p_starts date, p_ends date)
+returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); v_id uuid; v_name text := btrim(coalesce(p_name, ''));
+begin
+  if not public.is_school_admin() then raise exception 'school admin only' using errcode = '42501'; end if;
+  if char_length(v_name) < 2 or char_length(v_name) > 20 or p_starts is null or p_ends is null or p_ends <= p_starts then
+    raise exception 'bad year' using errcode = '22023', hint = 'school.error.year';
+  end if;
+  update public.school_years set is_current = false where school_id = v_school and is_current;
+  insert into public.school_years (school_id, name, starts_on, ends_on, is_current)
+  values (v_school, v_name, p_starts, p_ends, true)
+  on conflict (school_id, name) do update set starts_on = excluded.starts_on, ends_on = excluded.ends_on, is_current = true
+  returning id into v_id;
+  return v_id;
+end $$;
+
+-- Add or change a section of the current year (school admin).
+create or replace function public.save_school_section(p_id uuid, p_class smallint, p_name text, p_group text default null, p_teacher uuid default null)
+returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); v_year uuid; v_id uuid; v_name text := btrim(coalesce(p_name, ''));
+        v_group text := nullif(btrim(coalesce(p_group, '')), '');
+begin
+  if not public.is_school_admin() then raise exception 'school admin only' using errcode = '42501'; end if;
+  v_year := public.school_current_year(v_school);
+  if v_year is null then raise exception 'no year' using errcode = 'P0002', hint = 'school.error.noYear'; end if;
+  if p_class is null or p_class not between 6 and 12 then raise exception 'bad class' using errcode = '22023', hint = 'school.error.class'; end if;
+  if char_length(v_name) < 1 or char_length(v_name) > 20 then raise exception 'bad name' using errcode = '22023', hint = 'school.error.section'; end if;
+  if v_group is not null and (p_class < 9 or v_group not in ('science', 'commerce', 'arts')) then
+    raise exception 'bad group' using errcode = '22023', hint = 'school.error.group';
+  end if;
+  if p_teacher is not null and not exists (select 1 from public.profiles where id = p_teacher and school_id = v_school
+                                             and role::text in ('school_teacher', 'school_admin')) then
+    raise exception 'not our teacher' using errcode = '22023', hint = 'school.error.teacher';
+  end if;
+  if exists (select 1 from public.school_sections where year_id = v_year and class_id = p_class and lower(name) = lower(v_name) and id is distinct from p_id) then
+    raise exception 'exists' using errcode = '23505', hint = 'school.error.sectionExists';
+  end if;
+  if p_id is null then
+    insert into public.school_sections (school_id, year_id, class_id, name, group_code, class_teacher_id)
+    values (v_school, v_year, p_class, v_name, v_group, p_teacher) returning id into v_id;
+  else
+    update public.school_sections set class_id = p_class, name = v_name, group_code = v_group, class_teacher_id = p_teacher
+     where id = p_id and school_id = v_school returning id into v_id;
+    if v_id is null then raise exception 'not found' using errcode = 'P0002', hint = 'school.error.notYours'; end if;
+  end if;
+  return v_id;
+end $$;
+
+-- A section with students on its roster cannot be deleted.
+create or replace function public.delete_school_section(p_id uuid)
+returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_school_admin() then raise exception 'school admin only' using errcode = '42501'; end if;
+  if exists (select 1 from public.school_roster where section_id = p_id) then
+    raise exception 'has students' using errcode = '23503', hint = 'school.error.sectionHasStudents';
+  end if;
+  delete from public.school_sections where id = p_id and school_id = public.my_school_id();
+  if not found then raise exception 'not found' using errcode = 'P0002', hint = 'school.error.notYours'; end if;
+end $$;
+
+-- ---------------------------------------------------- roster from Excel ----
+-- p_rows: [{class, section, roll, name, code?, group?, phones: [...]}], phones already as 8801XXXXXXXXX.
+-- Sections missing in the current year are created. A row with the same section
+-- and roll is updated (name, code, phones); the student link is kept.
+-- Returns {added, updated, sections_added, errors: [{row, error}]}; rows with errors are skipped.
+create or replace function public.import_school_roster(p_rows jsonb)
+returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); v_year uuid; v_yname text; v_prefix text;
+        r jsonb; i int := 0; v_class int; v_sec text; v_roll int; v_name text; v_code text; v_group text;
+        v_phones text[]; v_section uuid; v_existing public.school_roster;
+        n_add int := 0; n_upd int := 0; n_sec int := 0; v_errors jsonb := '[]'::jsonb;
+begin
+  if not public.is_school_admin() then raise exception 'school admin only' using errcode = '42501'; end if;
+  select id, name into v_year, v_yname from public.school_years where school_id = v_school and is_current;
+  if v_year is null then raise exception 'no year' using errcode = 'P0002', hint = 'school.error.noYear'; end if;
+  if jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) > 3000 then
+    raise exception 'too many rows' using errcode = '22023', hint = 'school.error.rosterSize';
+  end if;
+  select coalesce(code, 'SCH') into v_prefix from public.schools where id = v_school;
+  for r in select * from jsonb_array_elements(p_rows) loop
+    i := i + 1;
+    begin
+      v_class := (r ->> 'class')::int;
+      v_sec   := btrim(coalesce(r ->> 'section', ''));
+      v_roll  := (r ->> 'roll')::int;
+      v_name  := btrim(coalesce(r ->> 'name', ''));
+      v_group := nullif(btrim(coalesce(r ->> 'group', '')), '');
+      v_phones := array(select distinct x from jsonb_array_elements_text(coalesce(r -> 'phones', '[]'::jsonb)) x where x <> '');
+      if v_class is null or v_class not between 6 and 12 then
+        v_errors := v_errors || jsonb_build_object('row', i, 'error', 'school.roster.err.class'); continue; end if;
+      if char_length(v_sec) not between 1 and 20 then
+        v_errors := v_errors || jsonb_build_object('row', i, 'error', 'school.roster.err.section'); continue; end if;
+      if v_roll is null or v_roll not between 1 and 999 then
+        v_errors := v_errors || jsonb_build_object('row', i, 'error', 'school.roster.err.roll'); continue; end if;
+      if char_length(v_name) not between 1 and 120 then
+        v_errors := v_errors || jsonb_build_object('row', i, 'error', 'school.roster.err.name'); continue; end if;
+      if cardinality(v_phones) > 3 or exists (select 1 from unnest(v_phones) x where x !~ '^8801[3-9][0-9]{8}$') then
+        v_errors := v_errors || jsonb_build_object('row', i, 'error', 'school.roster.err.phone'); continue; end if;
+      if v_group is not null and (v_class < 9 or v_group not in ('science', 'commerce', 'arts')) then v_group := null; end if;
+
+      select id into v_section from public.school_sections where year_id = v_year and class_id = v_class and lower(name) = lower(v_sec);
+      if v_section is null then
+        insert into public.school_sections (school_id, year_id, class_id, name, group_code)
+        values (v_school, v_year, v_class, v_sec, v_group) returning id into v_section;
+        n_sec := n_sec + 1;
+      end if;
+
+      v_code := public.norm_school_code(r ->> 'code');
+      if v_code = '' then
+        v_code := v_prefix || '-' || right(regexp_replace(v_yname, '\D', '', 'g'), 2) || '-'
+                  || lpad(v_class::text, 2, '0') || v_sec || '-' || v_roll::text;
+        v_code := public.norm_school_code(v_code);
+      end if;
+      if char_length(v_code) not between 3 and 40 then
+        v_errors := v_errors || jsonb_build_object('row', i, 'error', 'school.roster.err.code'); continue; end if;
+
+      select * into v_existing from public.school_roster where section_id = v_section and roll = v_roll;
+      if exists (select 1 from public.school_roster where school_id = v_school and school_code = v_code
+                   and id is distinct from v_existing.id) then
+        v_errors := v_errors || jsonb_build_object('row', i, 'error', 'school.roster.err.codeTaken'); continue; end if;
+      if v_existing.id is null then
+        insert into public.school_roster (school_id, section_id, roll, name, school_code, guardian_phones)
+        values (v_school, v_section, v_roll, v_name, v_code, v_phones);
+        n_add := n_add + 1;
+      else
+        update public.school_roster set name = v_name, school_code = v_code, guardian_phones = v_phones, updated_at = now()
+         where id = v_existing.id;
+        n_upd := n_upd + 1;
+      end if;
+    exception when invalid_text_representation or numeric_value_out_of_range then
+      v_errors := v_errors || jsonb_build_object('row', i, 'error', 'school.roster.err.number');
+    end;
+  end loop;
+  return jsonb_build_object('added', n_add, 'updated', n_upd, 'sections_added', n_sec, 'errors', v_errors);
+end $$;
+
+-- The roster of one section (or all of the current year), with who is linked.
+create or replace function public.school_roster_list(p_section uuid default null)
+returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); v_admin boolean := public.is_school_admin(); v jsonb;
+begin
+  if not public.is_school_staff() then raise exception 'school staff only' using errcode = '42501'; end if;
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'id', r.id, 'section_id', c.id, 'class_id', c.class_id, 'section', c.name, 'roll', r.roll, 'name', r.name,
+           'school_code', r.school_code,
+           -- guardian numbers are for SMS: only the school admin sees them
+           'phones', case when v_admin then to_jsonb(r.guardian_phones) else '[]'::jsonb end,
+           'student_id', r.student_id, 'student_name', p.full_name, 'student_code', p.student_code
+         ) order by c.class_id, c.sort, c.name, r.roll), '[]'::jsonb) into v
+    from public.school_roster r
+    join public.school_sections c on c.id = r.section_id
+    join public.school_years y on y.id = c.year_id and y.is_current
+    left join public.profiles p on p.id = r.student_id
+   where r.school_id = v_school and (p_section is null or c.id = p_section);
+  return v;
+end $$;
+
+create or replace function public.delete_roster_row(p_id uuid)
+returns void
+language plpgsql security definer set search_path = '' as $$
+declare v public.school_roster;
+begin
+  if not public.is_school_admin() then raise exception 'school admin only' using errcode = '42501'; end if;
+  delete from public.school_roster where id = p_id and school_id = public.my_school_id() returning * into v;
+  if v.id is null then raise exception 'not found' using errcode = 'P0002', hint = 'school.error.notYours'; end if;
+  -- the student stays in the school, only the roster line goes
+  update public.profiles set roster_id = null where roster_id = p_id;
+end $$;
+
+-- ------------------------------------------------ student: join a school ----
+-- Picking a registered school asks to join it; the link waits for the school.
+create or replace function public.set_my_school(p_school_id uuid, p_name text default null)
+returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare s public.schools; me public.profiles; v_name text := nullif(btrim(coalesce(p_name, '')), '');
+begin
+  if auth.uid() is null or public.current_user_role()::text <> 'student' then
+    raise exception 'students only' using errcode = '42501';
+  end if;
+  select * into me from public.profiles where id = auth.uid();
+  if p_school_id is not null then
+    select * into s from public.schools where id = p_school_id;
+    if not found then raise exception 'no such school' using errcode = 'P0002', hint = 'school.error.notFound'; end if;
+    if me.school_id = s.id then
+      return jsonb_build_object('school_id', s.id, 'name', s.name, 'registered', s.is_registered, 'status', 'approved');
+    end if;
+    -- leaving the old school: drop the roster link and any old request
+    update public.school_roster set student_id = null where student_id = me.id;
+    delete from public.school_join_requests where student_id = me.id;
+    if s.is_registered then
+      update public.profiles set school_id = null, roster_id = null, requested_school_id = s.id, school_name = s.name where id = me.id;
+      insert into public.school_join_requests (student_id, school_id) values (me.id, s.id);
+      return jsonb_build_object('school_id', null, 'name', s.name, 'registered', true, 'status', 'pending');
+    end if;
+    update public.profiles set school_id = null, roster_id = null, requested_school_id = null, school_name = s.name where id = me.id;
+    return jsonb_build_object('school_id', null, 'name', s.name, 'registered', false, 'status', null);
+  end if;
+  if v_name is not null and char_length(v_name) > 150 then
+    raise exception 'name too long' using errcode = '22023', hint = 'school.error.name';
+  end if;
+  update public.school_roster set student_id = null where student_id = me.id;
+  delete from public.school_join_requests where student_id = me.id;
+  update public.profiles set school_id = null, roster_id = null, requested_school_id = null, school_name = v_name where id = me.id;
+  return jsonb_build_object('school_id', null, 'name', v_name, 'registered', false, 'status', null);
+end $$;
+
+-- Link a student to a roster line (or to the school only) and close the request.
+create or replace function public.link_school_student(p_student uuid, p_school uuid, p_roster uuid, p_how text, p_by uuid)
+returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if p_roster is not null then
+    update public.school_roster set student_id = null where student_id = p_student and id <> p_roster;
+    update public.school_roster set student_id = p_student, updated_at = now() where id = p_roster;
+  end if;
+  update public.profiles set school_id = p_school, requested_school_id = null, roster_id = p_roster where id = p_student;
+  update public.school_join_requests set status = 'approved', roster_id = p_roster, how = p_how, decided_by = p_by, decided_at = now()
+   where student_id = p_student;
+end $$;
+revoke all on function public.link_school_student(uuid, uuid, uuid, text, uuid) from public, anon, authenticated;
+
+-- The student tells the school who they are: the school ID from the list
+-- (joins at once), or section + roll (the school approves).
+create or replace function public.request_school_match(p_section uuid default null, p_roll integer default null, p_code text default null)
+returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare me public.profiles; r public.school_roster; c public.school_sections; v_code text := public.norm_school_code(p_code);
+begin
+  select * into me from public.profiles where id = auth.uid() and is_active;
+  if not found or me.role::text <> 'student' then raise exception 'students only' using errcode = '42501'; end if;
+  if me.requested_school_id is null then raise exception 'no request' using errcode = 'P0002', hint = 'school.join.err.noSchool'; end if;
+  if v_code <> '' then
+    select r2.* into r from public.school_roster r2
+      join public.school_sections c2 on c2.id = r2.section_id
+      join public.school_years y on y.id = c2.year_id and y.is_current
+     where r2.school_id = me.requested_school_id and r2.school_code = v_code;
+    if r.id is null then raise exception 'no such id' using errcode = 'P0002', hint = 'school.join.err.code'; end if;
+    select * into c from public.school_sections where id = r.section_id;
+    if c.class_id <> me.class_id then raise exception 'other class' using errcode = '22023', hint = 'school.join.err.class'; end if;
+    if r.student_id is not null and r.student_id <> me.id then
+      raise exception 'taken' using errcode = '23505', hint = 'school.join.err.taken';
+    end if;
+    update public.school_join_requests set section_id = r.section_id, roll = r.roll where student_id = me.id;
+    perform public.link_school_student(me.id, me.requested_school_id, r.id, 'code', null);
+    return jsonb_build_object('status', 'approved', 'section', c.name, 'roll', r.roll);
+  end if;
+  select * into c from public.school_sections where id = p_section and school_id = me.requested_school_id;
+  if c.id is null or c.class_id <> me.class_id then raise exception 'bad section' using errcode = '22023', hint = 'school.join.err.section'; end if;
+  if p_roll is null or p_roll not between 1 and 999 then raise exception 'bad roll' using errcode = '22023', hint = 'school.join.err.roll'; end if;
+  select * into r from public.school_roster where section_id = c.id and roll = p_roll and student_id is null;
+  insert into public.school_join_requests (student_id, school_id, section_id, roll, roster_id, status)
+  values (me.id, me.requested_school_id, c.id, p_roll, r.id, 'pending')
+  on conflict (student_id) do update set school_id = excluded.school_id, section_id = excluded.section_id, roll = excluded.roll,
+     roster_id = excluded.roster_id, status = 'pending', decided_by = null, decided_at = null, created_at = now();
+  return jsonb_build_object('status', 'pending', 'section', c.name, 'roll', p_roll);
+end $$;
+
+-- The student's school, the join state, and the sections of their class (for the form).
+create or replace function public.my_school()
+returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object(
+           'school_id', p.school_id,
+           'name', coalesce(s.name, rq.name, p.school_name),
+           'registered', coalesce(s.is_registered, rq.is_registered, false),
+           'status', case when p.school_id is not null then 'approved'
+                          when p.requested_school_id is not null then coalesce(j.status, 'pending') end,
+           'requested_school_id', p.requested_school_id,
+           'section', coalesce(rc.name, jc.name), 'roll', coalesce(r.roll, j.roll), 'school_code', r.school_code,
+           'request', case when j.student_id is not null then jsonb_build_object('status', j.status, 'section', jc.name, 'roll', j.roll, 'how', j.how) end,
+           'sections', (select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name) order by c.sort, c.name), '[]'::jsonb)
+                          from public.school_sections c join public.school_years y on y.id = c.year_id and y.is_current
+                         where c.school_id = coalesce(p.requested_school_id, p.school_id) and c.class_id = p.class_id))
+    from public.profiles p
+    left join public.schools s on s.id = p.school_id
+    left join public.schools rq on rq.id = p.requested_school_id
+    left join public.school_roster r on r.id = p.roster_id
+    left join public.school_sections rc on rc.id = r.section_id
+    left join public.school_join_requests j on j.student_id = p.id
+    left join public.school_sections jc on jc.id = j.section_id
+   where p.id = auth.uid()
+$$;
+
+-- ----------------------------------------------- school: approve requests ----
+create or replace function public.school_join_list()
+returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); v jsonb;
+begin
+  if not public.is_school_staff() then raise exception 'school staff only' using errcode = '42501'; end if;
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'student_id', p.id, 'name', p.full_name, 'student_code', p.student_code, 'class_id', p.class_id,
+           'section_id', j.section_id, 'section', c.name, 'roll', j.roll, 'created_at', j.created_at,
+           -- the roster line with that section and roll, if the Excel list has one
+           'roster', case when r.id is not null then jsonb_build_object('id', r.id, 'name', r.name, 'school_code', r.school_code) end
+         ) order by j.created_at), '[]'::jsonb) into v
+    from public.school_join_requests j
+    join public.profiles p on p.id = j.student_id and p.requested_school_id = v_school
+    left join public.school_sections c on c.id = j.section_id
+    left join public.school_roster r on r.section_id = j.section_id and r.roll = j.roll and r.student_id is null
+   where j.school_id = v_school and j.status = 'pending';
+  return v;
+end $$;
+
+-- Approve (linking to the roster line of that section and roll when there is one) or refuse.
+create or replace function public.decide_school_join(p_student uuid, p_approve boolean)
+returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); j public.school_join_requests; p public.profiles; v_roster uuid;
+begin
+  if not public.is_school_staff() then raise exception 'school staff only' using errcode = '42501'; end if;
+  select * into j from public.school_join_requests where student_id = p_student and school_id = v_school and status = 'pending';
+  select * into p from public.profiles where id = p_student and requested_school_id = v_school;
+  if j.student_id is null or p.id is null then raise exception 'no request' using errcode = 'P0002', hint = 'school.join.err.gone'; end if;
+  if not p_approve then
+    update public.school_join_requests set status = 'rejected', decided_by = auth.uid(), decided_at = now() where student_id = p_student;
+    update public.profiles set requested_school_id = null where id = p_student;
+    return jsonb_build_object('status', 'rejected');
+  end if;
+  select r.id into v_roster from public.school_roster r
+   where r.section_id = j.section_id and r.roll = j.roll and r.student_id is null;
+  perform public.link_school_student(p_student, v_school, v_roster, 'school', auth.uid());
+  return jsonb_build_object('status', 'approved', 'roster_id', v_roster);
+end $$;
+
+-- ---------------------------------------------------------------- grants ----
+revoke all on function public.norm_school_code(text) from public;
+grant execute on function public.norm_school_code(text) to authenticated, service_role;
+revoke all on function public.school_current_year(uuid) from public, anon;
+grant execute on function public.school_current_year(uuid) to authenticated, service_role;
+do $$
+declare f text;
+begin
+  foreach f in array array[
+    'public.set_school_code(uuid, text)', 'public.admin_schools()', 'public.school_setup()',
+    'public.save_school_year(text, date, date)', 'public.save_school_section(uuid, smallint, text, text, uuid)',
+    'public.delete_school_section(uuid)', 'public.import_school_roster(jsonb)', 'public.school_roster_list(uuid)',
+    'public.delete_roster_row(uuid)', 'public.set_my_school(uuid, text)', 'public.request_school_match(uuid, integer, text)',
+    'public.my_school()', 'public.school_join_list()', 'public.decide_school_join(uuid, boolean)'
+  ] loop
+    execute format('revoke all on function %s from public, anon', f);
+    execute format('grant execute on function %s to authenticated, service_role', f);
+  end loop;
+end $$;
+grant execute on function public.link_school_student(uuid, uuid, uuid, text, uuid) to service_role;
+
+
+-- >>> migrations/20261207000200_school_routine_attendance.sql
+-- =============================================================================
+-- School LMS part 2: the class routine and daily attendance.
+--
+-- Rakib, 7 Dec:
+--  * routine per class-section from a dropdown, the whole day at once;
+--  * periods are swapped by dragging, nothing is typed;
+--  * the same teacher in two places at the same time turns the cell red;
+--  * a monthly view that shows holidays;
+--  * a one-day substitute teacher, picked from the teacher list, with the same alert;
+--  * attendance is taken by the class teacher once a day, or by the last period's teacher;
+--  * students see their own attendance and their class routine.
+-- =============================================================================
+
+-- Saturday to Thursday; Friday is the weekly holiday, so 0 (Sunday) to 6 (Saturday)
+-- with 5 (Friday) left out of the routine.
+create table if not exists public.school_periods (
+  id          uuid primary key default gen_random_uuid(),
+  school_id   uuid not null references public.schools(id) on delete cascade,
+  year_id     uuid not null references public.school_years(id) on delete cascade,
+  number      smallint not null check (number between 1 and 12),
+  starts_at   time not null,
+  ends_at     time not null check (ends_at > starts_at),
+  is_break    boolean not null default false,
+  name        text check (name is null or char_length(btrim(name)) <= 30),
+  unique (year_id, number)
+);
+
+create table if not exists public.school_routine (
+  id          uuid primary key default gen_random_uuid(),
+  school_id   uuid not null references public.schools(id) on delete cascade,
+  section_id  uuid not null references public.school_sections(id) on delete cascade,
+  weekday     smallint not null check (weekday between 0 and 6),
+  period_id   uuid not null references public.school_periods(id) on delete cascade,
+  subject     text not null check (char_length(btrim(subject)) between 1 and 60),
+  teacher_id  uuid references public.profiles(id) on delete set null,
+  room        text check (room is null or char_length(btrim(room)) <= 20),
+  updated_at  timestamptz not null default now(),
+  unique (section_id, weekday, period_id)
+);
+create index if not exists school_routine_teacher_idx on public.school_routine (teacher_id, weekday);
+
+-- A one-day change: another teacher takes the class, or the class is dropped.
+create table if not exists public.routine_substitutes (
+  id          uuid primary key default gen_random_uuid(),
+  school_id   uuid not null references public.schools(id) on delete cascade,
+  routine_id  uuid not null references public.school_routine(id) on delete cascade,
+  on_date     date not null,
+  teacher_id  uuid references public.profiles(id) on delete set null,
+  cancelled   boolean not null default false,
+  note        text check (note is null or char_length(btrim(note)) <= 120),
+  created_by  uuid references public.profiles(id) on delete set null,
+  created_at  timestamptz not null default now(),
+  unique (routine_id, on_date)
+);
+
+-- Holidays and other dated entries of the school calendar (part 2 uses the holidays).
+create table if not exists public.school_calendar (
+  id          uuid primary key default gen_random_uuid(),
+  school_id   uuid not null references public.schools(id) on delete cascade,
+  year_id     uuid not null references public.school_years(id) on delete cascade,
+  starts_on   date not null,
+  ends_on     date not null,
+  title       text not null check (char_length(btrim(title)) between 2 and 120),
+  kind        text not null default 'holiday' check (kind in ('holiday', 'exam', 'event')),
+  created_at  timestamptz not null default now(),
+  check (ends_on >= starts_on)
+);
+create index if not exists school_calendar_idx on public.school_calendar (school_id, starts_on);
+
+create table if not exists public.school_attendance (
+  id          uuid primary key default gen_random_uuid(),
+  school_id   uuid not null references public.schools(id) on delete cascade,
+  section_id  uuid not null references public.school_sections(id) on delete cascade,
+  roster_id   uuid not null references public.school_roster(id) on delete cascade,
+  on_date     date not null,
+  status      text not null check (status in ('present', 'absent', 'late', 'leave')),
+  taken_by    uuid references public.profiles(id) on delete set null,
+  taken_at    timestamptz not null default now(),
+  unique (roster_id, on_date)
+);
+create index if not exists school_attendance_day_idx on public.school_attendance (section_id, on_date);
+
+alter table public.school_periods enable row level security;
+alter table public.school_routine enable row level security;
+alter table public.routine_substitutes enable row level security;
+alter table public.school_calendar enable row level security;
+alter table public.school_attendance enable row level security;
+revoke all on public.school_periods, public.school_routine, public.routine_substitutes, public.school_calendar, public.school_attendance from anon, authenticated;
+grant all on public.school_periods, public.school_routine, public.routine_substitutes, public.school_calendar, public.school_attendance to service_role;
+
+-- --------------------------------------------------------------- helpers ----
+-- Is this teacher already teaching at this weekday and period, somewhere else?
+-- p_date given: that day's substitutes count too (a teacher who took someone
+-- else's class is busy; a teacher whose class was handed over is free).
+create or replace function public.routine_clash(p_teacher uuid, p_weekday smallint, p_period uuid, p_except uuid default null, p_date date default null)
+returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1
+      from public.school_routine r
+      left join public.routine_substitutes s on p_date is not null and s.routine_id = r.id and s.on_date = p_date
+     where r.weekday = p_weekday and r.period_id = p_period
+       and r.id is distinct from p_except
+       and coalesce(s.cancelled, false) = false
+       and coalesce(s.teacher_id, r.teacher_id) = p_teacher)
+$$;
+
+create or replace function public.school_is_holiday(p_school uuid, p_day date)
+returns text
+language sql stable security definer set search_path = '' as $$
+  select title from public.school_calendar
+   where school_id = p_school and kind = 'holiday' and p_day between starts_on and ends_on
+   order by starts_on limit 1
+$$;
+
+-- ----------------------------------------------------------- the periods ----
+-- p_rows: [{number, starts_at, ends_at, is_break, name}] — replaces the whole day plan.
+create or replace function public.save_school_periods(p_rows jsonb)
+returns integer
+language plpgsql security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); v_year uuid; r jsonb; n int := 0;
+begin
+  if not public.is_school_admin() then raise exception 'school admin only' using errcode = '42501'; end if;
+  v_year := public.school_current_year(v_school);
+  if v_year is null then raise exception 'no year' using errcode = 'P0002', hint = 'school.error.noYear'; end if;
+  if jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) not between 1 and 12 then
+    raise exception 'bad periods' using errcode = '22023', hint = 'school.error.periods';
+  end if;
+  delete from public.school_periods p where p.year_id = v_year
+    and p.number not in (select (x ->> 'number')::smallint from jsonb_array_elements(p_rows) x);
+  for r in select * from jsonb_array_elements(p_rows) loop
+    insert into public.school_periods (school_id, year_id, number, starts_at, ends_at, is_break, name)
+    values (v_school, v_year, (r ->> 'number')::smallint, (r ->> 'starts_at')::time, (r ->> 'ends_at')::time,
+            coalesce((r ->> 'is_break')::boolean, false), nullif(btrim(coalesce(r ->> 'name', '')), ''))
+    on conflict (year_id, number) do update
+      set starts_at = excluded.starts_at, ends_at = excluded.ends_at, is_break = excluded.is_break, name = excluded.name;
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+
+-- Puts the usual 8 periods in, so a new school has a routine grid at once.
+create or replace function public.seed_school_periods()
+returns integer
+language plpgsql security definer set search_path = '' as $$
+declare v jsonb := '[]'::jsonb; i int; t time := time '10:00';
+begin
+  for i in 1..8 loop
+    v := v || jsonb_build_object('number', i, 'starts_at', to_char(t, 'HH24:MI'),
+                                 'ends_at', to_char(t + interval '45 minutes', 'HH24:MI'),
+                                 'is_break', i = 4, 'name', case when i = 4 then 'টিফিন' end);
+    t := t + interval '45 minutes';
+  end loop;
+  return public.save_school_periods(v);
+end $$;
+
+-- ----------------------------------------------------------- the routine ----
+-- The whole week of one section, with the periods, the teacher list and clash marks.
+create or replace function public.school_routine_week(p_section uuid)
+returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); v_year uuid; v jsonb;
+begin
+  if not public.is_school_staff() then raise exception 'school staff only' using errcode = '42501'; end if;
+  v_year := public.school_current_year(v_school);
+  if not exists (select 1 from public.school_sections where id = p_section and school_id = v_school) then
+    raise exception 'not ours' using errcode = 'P0002', hint = 'school.error.notYours';
+  end if;
+  select jsonb_build_object(
+    'section', (select jsonb_build_object('id', c.id, 'class_id', c.class_id, 'name', c.name, 'class_teacher_id', c.class_teacher_id)
+                  from public.school_sections c where c.id = p_section),
+    'periods', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'number', p.number, 'starts_at', p.starts_at,
+                         'ends_at', p.ends_at, 'is_break', p.is_break, 'name', p.name) order by p.number), '[]'::jsonb)
+                  from public.school_periods p where p.year_id = v_year),
+    'cells', (select coalesce(jsonb_agg(jsonb_build_object(
+                       'id', r.id, 'weekday', r.weekday, 'period_id', r.period_id, 'subject', r.subject,
+                       'teacher_id', r.teacher_id, 'teacher', t.full_name, 'room', r.room,
+                       'clash', r.teacher_id is not null and public.routine_clash(r.teacher_id, r.weekday, r.period_id, r.id))), '[]'::jsonb)
+                 from public.school_routine r left join public.profiles t on t.id = r.teacher_id
+                where r.section_id = p_section),
+    'teachers', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', p.full_name) order by p.full_name), '[]'::jsonb)
+                   from public.profiles p where p.school_id = v_school and p.role::text in ('school_teacher', 'school_admin') and p.is_active),
+    'sections', (select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'class_id', c.class_id, 'name', c.name)
+                           order by c.class_id, c.sort, c.name), '[]'::jsonb)
+                   from public.school_sections c where c.year_id = v_year)
+  ) into v;
+  return v;
+end $$;
+
+-- Put a subject and teacher in one cell (empty subject clears it). Clashes are
+-- allowed to be saved, and shown in red: the routine is often built step by step.
+create or replace function public.save_routine_cell(p_section uuid, p_weekday smallint, p_period uuid, p_subject text, p_teacher uuid default null, p_room text default null)
+returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); v_id uuid; v_subject text := nullif(btrim(coalesce(p_subject, '')), '');
+begin
+  if not public.is_school_admin() then raise exception 'school admin only' using errcode = '42501'; end if;
+  if not exists (select 1 from public.school_sections where id = p_section and school_id = v_school) then
+    raise exception 'not ours' using errcode = 'P0002', hint = 'school.error.notYours';
+  end if;
+  if p_weekday is null or p_weekday < 0 or p_weekday > 6 or p_weekday = 5 then
+    raise exception 'bad day' using errcode = '22023', hint = 'school.error.weekday';
+  end if;
+  if not exists (select 1 from public.school_periods where id = p_period and school_id = v_school) then
+    raise exception 'bad period' using errcode = '22023', hint = 'school.error.period';
+  end if;
+  if p_teacher is not null and not exists (select 1 from public.profiles where id = p_teacher and school_id = v_school
+                                             and role::text in ('school_teacher', 'school_admin')) then
+    raise exception 'not our teacher' using errcode = '22023', hint = 'school.error.teacher';
+  end if;
+  if v_subject is null then
+    delete from public.school_routine where section_id = p_section and weekday = p_weekday and period_id = p_period;
+    return jsonb_build_object('cleared', true);
+  end if;
+  insert into public.school_routine (school_id, section_id, weekday, period_id, subject, teacher_id, room)
+  values (v_school, p_section, p_weekday, p_period, v_subject, p_teacher, nullif(btrim(coalesce(p_room, '')), ''))
+  on conflict (section_id, weekday, period_id) do update
+    set subject = excluded.subject, teacher_id = excluded.teacher_id, room = excluded.room, updated_at = now()
+  returning id into v_id;
+  return jsonb_build_object('id', v_id, 'clash', p_teacher is not null and public.routine_clash(p_teacher, p_weekday, p_period, v_id));
+end $$;
+
+-- Dragging one cell onto another swaps the two (nothing is typed).
+create or replace function public.swap_routine_cells(p_section uuid, p_from_day smallint, p_from_period uuid, p_to_day smallint, p_to_period uuid)
+returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); a public.school_routine; b public.school_routine;
+begin
+  if not public.is_school_admin() then raise exception 'school admin only' using errcode = '42501'; end if;
+  if not exists (select 1 from public.school_sections where id = p_section and school_id = v_school) then
+    raise exception 'not ours' using errcode = 'P0002', hint = 'school.error.notYours';
+  end if;
+  if p_from_day = 5 or p_to_day = 5 or p_from_day not between 0 and 6 or p_to_day not between 0 and 6 then
+    raise exception 'bad day' using errcode = '22023', hint = 'school.error.weekday';
+  end if;
+  select * into a from public.school_routine where section_id = p_section and weekday = p_from_day and period_id = p_from_period;
+  select * into b from public.school_routine where section_id = p_section and weekday = p_to_day and period_id = p_to_period;
+  if a.id is null and b.id is null then return jsonb_build_object('swapped', false); end if;
+  -- (section, weekday, period) is unique, so both rows go out and come back swapped
+  delete from public.school_routine where id in (coalesce(a.id, b.id), coalesce(b.id, a.id));
+  if a.id is not null then
+    insert into public.school_routine (school_id, section_id, weekday, period_id, subject, teacher_id, room)
+    values (v_school, p_section, p_to_day, p_to_period, a.subject, a.teacher_id, a.room);
+  end if;
+  if b.id is not null then
+    insert into public.school_routine (school_id, section_id, weekday, period_id, subject, teacher_id, room)
+    values (v_school, p_section, p_from_day, p_from_period, b.subject, b.teacher_id, b.room);
+  end if;
+  return jsonb_build_object('swapped', true);
+end $$;
+
+-- One day for every section: today's routine on the dashboard, and the teachers' own day.
+-- p_mine: only the periods this teacher takes (substitutes counted).
+create or replace function public.school_day_routine(p_date date default null, p_section uuid default null, p_mine boolean default false)
+returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); v_day date := coalesce(p_date, (now() at time zone 'Asia/Dhaka')::date);
+        v_weekday smallint := extract(dow from v_day)::smallint; v jsonb;
+begin
+  if not public.is_school_staff() then raise exception 'school staff only' using errcode = '42501'; end if;
+  select jsonb_build_object(
+    'date', v_day, 'weekday', v_weekday, 'holiday', public.school_is_holiday(v_school, v_day),
+    'rows', (select coalesce(jsonb_agg(x.j order by x.number, x.class_id, x.section), '[]'::jsonb) from (
+      select p.number, c.class_id, c.name as section, jsonb_build_object(
+        'id', r.id, 'section_id', c.id, 'class_id', c.class_id, 'section', c.name,
+        'period', p.number, 'starts_at', p.starts_at, 'ends_at', p.ends_at,
+        'subject', r.subject, 'room', r.room,
+        'teacher_id', coalesce(s.teacher_id, r.teacher_id), 'teacher', coalesce(st.full_name, t.full_name),
+        'original_teacher', case when s.id is not null then t.full_name end,
+        'substitute', s.id is not null and not s.cancelled, 'cancelled', coalesce(s.cancelled, false), 'note', s.note,
+        'clash', coalesce(s.teacher_id, r.teacher_id) is not null
+                 and public.routine_clash(coalesce(s.teacher_id, r.teacher_id), r.weekday, r.period_id, r.id, v_day)
+      ) as j
+        from public.school_routine r
+        join public.school_sections c on c.id = r.section_id
+        join public.school_years y on y.id = c.year_id and y.is_current
+        join public.school_periods p on p.id = r.period_id
+        left join public.routine_substitutes s on s.routine_id = r.id and s.on_date = v_day
+        left join public.profiles t on t.id = r.teacher_id
+        left join public.profiles st on st.id = s.teacher_id
+       where r.school_id = v_school and r.weekday = v_weekday
+         and (p_section is null or c.id = p_section)
+         and (not p_mine or coalesce(s.teacher_id, r.teacher_id) = auth.uid())
+    ) x)
+  ) into v;
+  return v;
+end $$;
+
+-- Which teachers are free at this period on this day (the substitute list).
+create or replace function public.free_teachers(p_routine uuid, p_date date)
+returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); r public.school_routine; v jsonb;
+begin
+  if not public.is_school_staff() then raise exception 'school staff only' using errcode = '42501'; end if;
+  select * into r from public.school_routine where id = p_routine and school_id = v_school;
+  if r.id is null then raise exception 'not ours' using errcode = 'P0002', hint = 'school.error.notYours'; end if;
+  select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', p.full_name,
+           'busy', public.routine_clash(p.id, r.weekday, r.period_id, r.id, p_date)) order by p.full_name), '[]'::jsonb) into v
+    from public.profiles p
+   where p.school_id = v_school and p.role::text in ('school_teacher', 'school_admin') and p.is_active and p.id <> coalesce(r.teacher_id, '00000000-0000-0000-0000-000000000000');
+  return v;
+end $$;
+
+-- A substitute for one day; p_teacher null with p_cancel true drops the class; both null removes the change.
+create or replace function public.set_substitute(p_routine uuid, p_date date, p_teacher uuid default null, p_cancel boolean default false, p_note text default null)
+returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); r public.school_routine;
+begin
+  if not public.is_school_staff() then raise exception 'school staff only' using errcode = '42501'; end if;
+  select * into r from public.school_routine where id = p_routine and school_id = v_school;
+  if r.id is null then raise exception 'not ours' using errcode = 'P0002', hint = 'school.error.notYours'; end if;
+  if p_date is null or p_date < (now() at time zone 'Asia/Dhaka')::date - 7 then
+    raise exception 'bad date' using errcode = '22023', hint = 'school.error.substDate';
+  end if;
+  if extract(dow from p_date)::smallint <> r.weekday then
+    raise exception 'other weekday' using errcode = '22023', hint = 'school.error.substDay';
+  end if;
+  if p_teacher is null and not p_cancel then
+    delete from public.routine_substitutes where routine_id = p_routine and on_date = p_date;
+    return jsonb_build_object('removed', true);
+  end if;
+  if p_teacher is not null and not exists (select 1 from public.profiles where id = p_teacher and school_id = v_school
+                                             and role::text in ('school_teacher', 'school_admin') and is_active) then
+    raise exception 'not our teacher' using errcode = '22023', hint = 'school.error.teacher';
+  end if;
+  insert into public.routine_substitutes (school_id, routine_id, on_date, teacher_id, cancelled, note, created_by)
+  values (v_school, p_routine, p_date, p_teacher, coalesce(p_cancel, false), nullif(btrim(coalesce(p_note, '')), ''), auth.uid())
+  on conflict (routine_id, on_date) do update
+    set teacher_id = excluded.teacher_id, cancelled = excluded.cancelled, note = excluded.note, created_by = auth.uid(), created_at = now();
+  return jsonb_build_object('clash', p_teacher is not null and public.routine_clash(p_teacher, r.weekday, r.period_id, r.id, p_date));
+end $$;
+
+-- The month: every day with its weekday, holiday and how many periods each section has.
+create or replace function public.school_routine_month(p_section uuid, p_month date)
+returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); v_first date := date_trunc('month', coalesce(p_month, (now() at time zone 'Asia/Dhaka')::date))::date; v jsonb;
+begin
+  if not public.is_school_staff() then raise exception 'school staff only' using errcode = '42501'; end if;
+  select jsonb_build_object('first', v_first, 'days', coalesce(jsonb_agg(jsonb_build_object(
+           'date', d.day, 'weekday', extract(dow from d.day)::smallint,
+           'holiday', public.school_is_holiday(v_school, d.day),
+           'periods', (select count(*) from public.school_routine r
+                        where r.section_id = p_section and r.weekday = extract(dow from d.day)::smallint),
+           'changes', (select count(*) from public.routine_substitutes s join public.school_routine r on r.id = s.routine_id
+                        where r.section_id = p_section and s.on_date = d.day)
+         ) order by d.day), '[]'::jsonb)) into v
+    from (select ts::date as day from generate_series(v_first, (v_first + interval '1 month - 1 day')::date, interval '1 day') ts) d;
+  return v;
+end $$;
+
+-- ------------------------------------------------------------ attendance ----
+-- Who may take attendance for this section today: the class teacher, the teacher
+-- of the last period of the day, or the school admin.
+create or replace function public.may_take_attendance(p_section uuid, p_day date)
+returns boolean
+language sql stable security definer set search_path = '' as $$
+  select public.is_school_admin() or exists (
+    select 1 from public.school_sections c where c.id = p_section and c.class_teacher_id = auth.uid()
+  ) or exists (
+    select 1 from public.school_routine r
+      join public.school_periods p on p.id = r.period_id
+      left join public.routine_substitutes s on s.routine_id = r.id and s.on_date = p_day
+     where r.section_id = p_section and r.weekday = extract(dow from p_day)::smallint
+       and coalesce(s.teacher_id, r.teacher_id) = auth.uid()
+     order by p.number desc limit 1
+  )
+$$;
+
+-- The section's students for one day with what is already marked.
+create or replace function public.school_attendance_day(p_section uuid, p_date date default null)
+returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); v_day date := coalesce(p_date, (now() at time zone 'Asia/Dhaka')::date); v jsonb;
+begin
+  if not public.is_school_staff() then raise exception 'school staff only' using errcode = '42501'; end if;
+  if not exists (select 1 from public.school_sections where id = p_section and school_id = v_school) then
+    raise exception 'not ours' using errcode = 'P0002', hint = 'school.error.notYours';
+  end if;
+  select jsonb_build_object(
+    'date', v_day, 'may_take', public.may_take_attendance(p_section, v_day),
+    'holiday', public.school_is_holiday(v_school, v_day),
+    'taken_by', (select p.full_name from public.school_attendance a left join public.profiles p on p.id = a.taken_by
+                  where a.section_id = p_section and a.on_date = v_day order by a.taken_at desc limit 1),
+    'students', (select coalesce(jsonb_agg(jsonb_build_object(
+                   'roster_id', r.id, 'roll', r.roll, 'name', r.name, 'student_id', r.student_id,
+                   'status', a.status) order by r.roll), '[]'::jsonb)
+                   from public.school_roster r
+                   left join public.school_attendance a on a.roster_id = r.id and a.on_date = v_day
+                  where r.section_id = p_section)
+  ) into v;
+  return v;
+end $$;
+
+-- p_marks: [{roster_id, status}]. Saving again changes the day's marks.
+create or replace function public.save_attendance(p_section uuid, p_date date, p_marks jsonb)
+returns integer
+language plpgsql security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); v_day date := coalesce(p_date, (now() at time zone 'Asia/Dhaka')::date);
+        m jsonb; n int := 0;
+begin
+  if not public.is_school_staff() then raise exception 'school staff only' using errcode = '42501'; end if;
+  if not exists (select 1 from public.school_sections where id = p_section and school_id = v_school) then
+    raise exception 'not ours' using errcode = 'P0002', hint = 'school.error.notYours';
+  end if;
+  if not public.may_take_attendance(p_section, v_day) then
+    raise exception 'not allowed' using errcode = '42501', hint = 'school.error.attendanceWho';
+  end if;
+  if v_day > (now() at time zone 'Asia/Dhaka')::date or v_day < (now() at time zone 'Asia/Dhaka')::date - 30 then
+    raise exception 'bad date' using errcode = '22023', hint = 'school.error.attendanceDate';
+  end if;
+  for m in select * from jsonb_array_elements(coalesce(p_marks, '[]'::jsonb)) loop
+    if not exists (select 1 from public.school_roster where id = (m ->> 'roster_id')::uuid and section_id = p_section) then
+      continue;
+    end if;
+    insert into public.school_attendance (school_id, section_id, roster_id, on_date, status, taken_by)
+    values (v_school, p_section, (m ->> 'roster_id')::uuid, v_day, m ->> 'status', auth.uid())
+    on conflict (roster_id, on_date) do update set status = excluded.status, taken_by = auth.uid(), taken_at = now();
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+
+-- Today's attendance for the dashboard: present and total per class, section and group.
+create or replace function public.school_attendance_today(p_date date default null)
+returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); v_day date := coalesce(p_date, (now() at time zone 'Asia/Dhaka')::date); v jsonb;
+begin
+  if not public.is_school_staff() then raise exception 'school staff only' using errcode = '42501'; end if;
+  select jsonb_build_object('date', v_day, 'holiday', public.school_is_holiday(v_school, v_day),
+    'sections', coalesce(jsonb_agg(jsonb_build_object(
+      'section_id', c.id, 'class_id', c.class_id, 'section', c.name, 'group_code', c.group_code,
+      'students', (select count(*) from public.school_roster r where r.section_id = c.id),
+      'present', (select count(*) from public.school_attendance a join public.school_roster r on r.id = a.roster_id
+                   where r.section_id = c.id and a.on_date = v_day and a.status in ('present', 'late')),
+      'marked', (select count(*) from public.school_attendance a join public.school_roster r on r.id = a.roster_id
+                   where r.section_id = c.id and a.on_date = v_day)
+    ) order by c.class_id, c.sort, c.name), '[]'::jsonb)) into v
+    from public.school_sections c join public.school_years y on y.id = c.year_id and y.is_current
+   where c.school_id = v_school;
+  return v;
+end $$;
+
+-- ---------------------------------------------------- student: my school ----
+-- The student's own routine for the week and their attendance of the last 30 days.
+create or replace function public.my_school_routine()
+returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare me public.profiles; v_section uuid; v jsonb;
+begin
+  select * into me from public.profiles where id = auth.uid() and is_active;
+  if not found or me.role::text <> 'student' or me.school_id is null then return '{}'::jsonb; end if;
+  select r.section_id into v_section from public.school_roster r where r.id = me.roster_id;
+  select jsonb_build_object(
+    'section', (select jsonb_build_object('class_id', c.class_id, 'name', c.name) from public.school_sections c where c.id = v_section),
+    'periods', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'number', p.number, 'starts_at', p.starts_at, 'ends_at', p.ends_at,
+                         'is_break', p.is_break, 'name', p.name) order by p.number), '[]'::jsonb)
+                  from public.school_periods p join public.school_years y on y.id = p.year_id and y.is_current
+                 where p.school_id = me.school_id),
+    'cells', (select coalesce(jsonb_agg(jsonb_build_object('weekday', r.weekday, 'period_id', r.period_id,
+                       'subject', r.subject, 'teacher', t.full_name, 'room', r.room)), '[]'::jsonb)
+                from public.school_routine r left join public.profiles t on t.id = r.teacher_id
+               where r.section_id = v_section),
+    'attendance', (select coalesce(jsonb_agg(jsonb_build_object('date', a.on_date, 'status', a.status) order by a.on_date desc), '[]'::jsonb)
+                     from public.school_attendance a
+                    where a.roster_id = me.roster_id and a.on_date >= (now() at time zone 'Asia/Dhaka')::date - 30),
+    'holidays', (select coalesce(jsonb_agg(jsonb_build_object('starts_on', k.starts_on, 'ends_on', k.ends_on, 'title', k.title) order by k.starts_on), '[]'::jsonb)
+                   from public.school_calendar k join public.school_years y on y.id = k.year_id and y.is_current
+                  where k.school_id = me.school_id and k.kind = 'holiday' and k.ends_on >= (now() at time zone 'Asia/Dhaka')::date)
+  ) into v;
+  return v;
+end $$;
+
+-- ---------------------------------------------------------------- grants ----
+revoke all on function public.routine_clash(uuid, smallint, uuid, uuid, date) from public, anon;
+grant execute on function public.routine_clash(uuid, smallint, uuid, uuid, date) to authenticated, service_role;
+revoke all on function public.school_is_holiday(uuid, date) from public, anon;
+grant execute on function public.school_is_holiday(uuid, date) to authenticated, service_role;
+revoke all on function public.may_take_attendance(uuid, date) from public, anon;
+grant execute on function public.may_take_attendance(uuid, date) to authenticated, service_role;
+do $$
+declare f text;
+begin
+  foreach f in array array[
+    'public.save_school_periods(jsonb)', 'public.seed_school_periods()', 'public.school_routine_week(uuid)',
+    'public.save_routine_cell(uuid, smallint, uuid, text, uuid, text)',
+    'public.swap_routine_cells(uuid, smallint, uuid, smallint, uuid)',
+    'public.school_day_routine(date, uuid, boolean)', 'public.free_teachers(uuid, date)',
+    'public.set_substitute(uuid, date, uuid, boolean, text)', 'public.school_routine_month(uuid, date)',
+    'public.school_attendance_day(uuid, date)', 'public.save_attendance(uuid, date, jsonb)',
+    'public.school_attendance_today(date)', 'public.my_school_routine()'
+  ] loop
+    execute format('revoke all on function %s from public, anon', f);
+    execute format('grant execute on function %s to authenticated, service_role', f);
+  end loop;
+end $$;
+
+
+-- >>> migrations/20261207000300_school_exams_results.sql
+-- =============================================================================
+-- School LMS part 3: exams, marks, results with GPA, and the exam routine.
+--
+-- Rakib, 7 Dec: "GPA is the default, but each school decides its own rules."
+-- So every school gets the usual Bangladesh grade table on its first exam and
+-- can change the marks, the letters and the points itself.
+-- =============================================================================
+
+create table if not exists public.school_grades (
+  id           uuid primary key default gen_random_uuid(),
+  school_id    uuid not null references public.schools(id) on delete cascade,
+  letter       text not null check (char_length(btrim(letter)) between 1 and 6),
+  min_percent  numeric(5,2) not null check (min_percent between 0 and 100),
+  point        numeric(3,2) not null check (point between 0 and 5),
+  sort         integer not null default 0,
+  unique (school_id, letter)
+);
+
+create table if not exists public.school_exams (
+  id          uuid primary key default gen_random_uuid(),
+  school_id   uuid not null references public.schools(id) on delete cascade,
+  year_id     uuid not null references public.school_years(id) on delete cascade,
+  name        text not null check (char_length(btrim(name)) between 2 and 60),
+  starts_on   date not null,
+  ends_on     date not null check (ends_on >= starts_on),
+  published   boolean not null default false,   -- results visible to students
+  created_at  timestamptz not null default now(),
+  unique (year_id, name)
+);
+
+-- One subject of one section in one exam: when it is held and what it is marked out of.
+create table if not exists public.school_exam_papers (
+  id          uuid primary key default gen_random_uuid(),
+  school_id   uuid not null references public.schools(id) on delete cascade,
+  exam_id     uuid not null references public.school_exams(id) on delete cascade,
+  section_id  uuid not null references public.school_sections(id) on delete cascade,
+  subject     text not null check (char_length(btrim(subject)) between 1 and 60),
+  full_marks  smallint not null default 100 check (full_marks between 1 and 200),
+  pass_marks  smallint not null default 33 check (pass_marks between 0 and 200),
+  on_date     date,
+  starts_at   time,
+  room        text check (room is null or char_length(btrim(room)) <= 20),
+  sort        integer not null default 0,
+  unique (exam_id, section_id, subject)
+);
+create index if not exists exam_papers_section_idx on public.school_exam_papers (section_id);
+
+create table if not exists public.school_exam_marks (
+  id          uuid primary key default gen_random_uuid(),
+  paper_id    uuid not null references public.school_exam_papers(id) on delete cascade,
+  roster_id   uuid not null references public.school_roster(id) on delete cascade,
+  marks       numeric(5,2) check (marks is null or marks >= 0),
+  absent      boolean not null default false,
+  given_by    uuid references public.profiles(id) on delete set null,
+  given_at    timestamptz not null default now(),
+  unique (paper_id, roster_id)
+);
+
+alter table public.school_grades enable row level security;
+alter table public.school_exams enable row level security;
+alter table public.school_exam_papers enable row level security;
+alter table public.school_exam_marks enable row level security;
+revoke all on public.school_grades, public.school_exams, public.school_exam_papers, public.school_exam_marks from anon, authenticated;
+grant all on public.school_grades, public.school_exams, public.school_exam_papers, public.school_exam_marks to service_role;
+
+-- --------------------------------------------------------------- grades ----
+-- The usual Bangladesh table, put in once per school and editable after.
+create or replace function public.seed_school_grades(p_school uuid)
+returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if exists (select 1 from public.school_grades where school_id = p_school) then return; end if;
+  insert into public.school_grades (school_id, letter, min_percent, point, sort) values
+    (p_school, 'A+', 80, 5.00, 1), (p_school, 'A', 70, 4.00, 2), (p_school, 'A-', 60, 3.50, 3),
+    (p_school, 'B', 50, 3.00, 4), (p_school, 'C', 40, 2.00, 5), (p_school, 'D', 33, 1.00, 6),
+    (p_school, 'F', 0, 0.00, 7);
+end $$;
+revoke all on function public.seed_school_grades(uuid) from public, anon, authenticated;
+
+create or replace function public.school_grade_table()
+returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id();
+begin
+  if not public.is_school_staff() then raise exception 'school staff only' using errcode = '42501'; end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', g.id, 'letter', g.letter, 'min_percent', g.min_percent, 'point', g.point)
+                   order by g.min_percent desc), '[]'::jsonb)
+            from public.school_grades g where g.school_id = v_school);
+end $$;
+
+-- p_rows: [{letter, min_percent, point}] — replaces the school's whole table.
+create or replace function public.save_school_grades(p_rows jsonb)
+returns integer
+language plpgsql security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); r jsonb; n int := 0;
+begin
+  if not public.is_school_admin() then raise exception 'school admin only' using errcode = '42501'; end if;
+  if jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) not between 2 and 12 then
+    raise exception 'bad grades' using errcode = '22023', hint = 'school.error.grades';
+  end if;
+  delete from public.school_grades where school_id = v_school;
+  for r in select * from jsonb_array_elements(p_rows) loop
+    n := n + 1;
+    insert into public.school_grades (school_id, letter, min_percent, point, sort)
+    values (v_school, btrim(r ->> 'letter'), (r ->> 'min_percent')::numeric, (r ->> 'point')::numeric, n);
+  end loop;
+  return n;
+end $$;
+
+-- The letter and point of a percentage, by this school's own table.
+create or replace function public.grade_of(p_school uuid, p_percent numeric)
+returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('letter', g.letter, 'point', g.point)
+    from public.school_grades g
+   where g.school_id = p_school and p_percent >= g.min_percent
+   order by g.min_percent desc limit 1
+$$;
+
+-- ----------------------------------------------------------------- exams ----
+create or replace function public.save_school_exam(p_id uuid, p_name text, p_starts date, p_ends date)
+returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); v_year uuid; v_id uuid; v_old text;
+        v_name text := btrim(coalesce(p_name, ''));
+begin
+  if not public.is_school_admin() then raise exception 'school admin only' using errcode = '42501'; end if;
+  v_year := public.school_current_year(v_school);
+  if v_year is null then raise exception 'no year' using errcode = 'P0002', hint = 'school.error.noYear'; end if;
+  if char_length(v_name) < 2 or char_length(v_name) > 60 or p_starts is null or p_ends is null or p_ends < p_starts then
+    raise exception 'bad exam' using errcode = '22023', hint = 'school.error.exam';
+  end if;
+  perform public.seed_school_grades(v_school);
+  if p_id is null then
+    insert into public.school_exams (school_id, year_id, name, starts_on, ends_on)
+    values (v_school, v_year, v_name, p_starts, p_ends) returning id into v_id;
+    insert into public.school_calendar (school_id, year_id, starts_on, ends_on, title, kind)
+    values (v_school, v_year, p_starts, p_ends, v_name, 'exam');
+  else
+    select name into v_old from public.school_exams where id = p_id and school_id = v_school;
+    update public.school_exams set name = v_name, starts_on = p_starts, ends_on = p_ends
+     where id = p_id and school_id = v_school returning id into v_id;
+    if v_id is null then raise exception 'not found' using errcode = 'P0002', hint = 'school.error.notYours'; end if;
+    -- keep the exam's line on the academic calendar in step with it
+    update public.school_calendar set title = v_name, starts_on = p_starts, ends_on = p_ends
+     where school_id = v_school and kind = 'exam' and title = v_old;
+  end if;
+  return v_id;
+end $$;
+
+create or replace function public.publish_school_exam(p_id uuid, p_published boolean)
+returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_school_admin() then raise exception 'school admin only' using errcode = '42501'; end if;
+  update public.school_exams set published = coalesce(p_published, false)
+   where id = p_id and school_id = public.my_school_id();
+  if not found then raise exception 'not found' using errcode = 'P0002', hint = 'school.error.notYours'; end if;
+end $$;
+
+create or replace function public.delete_school_exam(p_id uuid)
+returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_school_admin() then raise exception 'school admin only' using errcode = '42501'; end if;
+  if exists (select 1 from public.school_exam_marks m join public.school_exam_papers p on p.id = m.paper_id where p.exam_id = p_id) then
+    raise exception 'has marks' using errcode = '23503', hint = 'school.error.examHasMarks';
+  end if;
+  delete from public.school_exams where id = p_id and school_id = public.my_school_id();
+  if not found then raise exception 'not found' using errcode = 'P0002', hint = 'school.error.notYours'; end if;
+end $$;
+
+-- Every exam of the current year, with how many papers and how far the marking is.
+create or replace function public.school_exams_list()
+returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); v_year uuid;
+begin
+  if not public.is_school_staff() then raise exception 'school staff only' using errcode = '42501'; end if;
+  v_year := public.school_current_year(v_school);
+  return (select coalesce(jsonb_agg(jsonb_build_object(
+            'id', e.id, 'name', e.name, 'starts_on', e.starts_on, 'ends_on', e.ends_on, 'published', e.published,
+            'papers', (select count(*) from public.school_exam_papers p where p.exam_id = e.id),
+            'sections', (select count(distinct p.section_id) from public.school_exam_papers p where p.exam_id = e.id),
+            'marked', (select count(*) from public.school_exam_marks m join public.school_exam_papers p on p.id = m.paper_id where p.exam_id = e.id),
+            'expected', (select coalesce(sum((select count(*) from public.school_roster r where r.section_id = p.section_id)), 0)
+                           from public.school_exam_papers p where p.exam_id = e.id)
+          ) order by e.starts_on desc), '[]'::jsonb)
+            from public.school_exams e where e.year_id = v_year);
+end $$;
+
+-- One exam: its papers for one section (or all), with the exam routine.
+create or replace function public.school_exam_papers_list(p_exam uuid, p_section uuid default null)
+returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id();
+begin
+  if not public.is_school_staff() then raise exception 'school staff only' using errcode = '42501'; end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object(
+            'id', p.id, 'section_id', c.id, 'class_id', c.class_id, 'section', c.name, 'subject', p.subject,
+            'full_marks', p.full_marks, 'pass_marks', p.pass_marks, 'on_date', p.on_date, 'starts_at', p.starts_at, 'room', p.room,
+            'students', (select count(*) from public.school_roster r where r.section_id = c.id),
+            'marked', (select count(*) from public.school_exam_marks m where m.paper_id = p.id)
+          ) order by p.on_date nulls last, p.starts_at nulls last, c.class_id, c.name, p.sort), '[]'::jsonb)
+            from public.school_exam_papers p join public.school_sections c on c.id = p.section_id
+           where p.exam_id = p_exam and p.school_id = v_school and (p_section is null or c.id = p_section));
+end $$;
+
+create or replace function public.save_exam_paper(p_id uuid, p_exam uuid, p_section uuid, p_subject text,
+  p_full smallint default 100, p_pass smallint default 33, p_date date default null, p_time time default null, p_room text default null)
+returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); v_id uuid; v_subject text := btrim(coalesce(p_subject, ''));
+begin
+  if not public.is_school_admin() then raise exception 'school admin only' using errcode = '42501'; end if;
+  if char_length(v_subject) < 1 or char_length(v_subject) > 60 then
+    raise exception 'bad subject' using errcode = '22023', hint = 'school.error.subject';
+  end if;
+  if coalesce(p_full, 100) < 1 or coalesce(p_pass, 33) > coalesce(p_full, 100) then
+    raise exception 'bad marks' using errcode = '22023', hint = 'school.error.fullMarks';
+  end if;
+  if not exists (select 1 from public.school_sections where id = p_section and school_id = v_school)
+     or not exists (select 1 from public.school_exams where id = p_exam and school_id = v_school) then
+    raise exception 'not ours' using errcode = 'P0002', hint = 'school.error.notYours';
+  end if;
+  if p_id is null then
+    insert into public.school_exam_papers (school_id, exam_id, section_id, subject, full_marks, pass_marks, on_date, starts_at, room)
+    values (v_school, p_exam, p_section, v_subject, coalesce(p_full, 100), coalesce(p_pass, 33), p_date, p_time, nullif(btrim(coalesce(p_room, '')), ''))
+    on conflict (exam_id, section_id, subject) do update
+      set full_marks = excluded.full_marks, pass_marks = excluded.pass_marks, on_date = excluded.on_date,
+          starts_at = excluded.starts_at, room = excluded.room
+    returning id into v_id;
+  else
+    update public.school_exam_papers set subject = v_subject, full_marks = coalesce(p_full, 100), pass_marks = coalesce(p_pass, 33),
+           on_date = p_date, starts_at = p_time, room = nullif(btrim(coalesce(p_room, '')), '')
+     where id = p_id and school_id = v_school returning id into v_id;
+    if v_id is null then raise exception 'not found' using errcode = 'P0002', hint = 'school.error.notYours'; end if;
+  end if;
+  return v_id;
+end $$;
+
+create or replace function public.delete_exam_paper(p_id uuid)
+returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_school_admin() then raise exception 'school admin only' using errcode = '42501'; end if;
+  delete from public.school_exam_papers where id = p_id and school_id = public.my_school_id();
+  if not found then raise exception 'not found' using errcode = 'P0002', hint = 'school.error.notYours'; end if;
+end $$;
+
+-- ----------------------------------------------------------------- marks ----
+create or replace function public.exam_paper_marks(p_paper uuid)
+returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); p public.school_exam_papers;
+begin
+  if not public.is_school_staff() then raise exception 'school staff only' using errcode = '42501'; end if;
+  select * into p from public.school_exam_papers where id = p_paper and school_id = v_school;
+  if p.id is null then raise exception 'not ours' using errcode = 'P0002', hint = 'school.error.notYours'; end if;
+  return jsonb_build_object(
+    'paper', jsonb_build_object('id', p.id, 'subject', p.subject, 'full_marks', p.full_marks, 'pass_marks', p.pass_marks,
+               'section', (select jsonb_build_object('id', c.id, 'class_id', c.class_id, 'name', c.name) from public.school_sections c where c.id = p.section_id),
+               'exam', (select e.name from public.school_exams e where e.id = p.exam_id)),
+    'students', (select coalesce(jsonb_agg(jsonb_build_object('roster_id', r.id, 'roll', r.roll, 'name', r.name,
+                   'marks', m.marks, 'absent', coalesce(m.absent, false)) order by r.roll), '[]'::jsonb)
+                   from public.school_roster r left join public.school_exam_marks m on m.roster_id = r.id and m.paper_id = p.id
+                  where r.section_id = p.section_id));
+end $$;
+
+-- p_marks: [{roster_id, marks, absent}]
+create or replace function public.save_exam_marks(p_paper uuid, p_marks jsonb)
+returns integer
+language plpgsql security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); p public.school_exam_papers; m jsonb; v numeric; n int := 0;
+begin
+  if not public.is_school_staff() then raise exception 'school staff only' using errcode = '42501'; end if;
+  select * into p from public.school_exam_papers where id = p_paper and school_id = v_school;
+  if p.id is null then raise exception 'not ours' using errcode = 'P0002', hint = 'school.error.notYours'; end if;
+  for m in select * from jsonb_array_elements(coalesce(p_marks, '[]'::jsonb)) loop
+    if not exists (select 1 from public.school_roster r where r.id = (m ->> 'roster_id')::uuid and r.section_id = p.section_id) then
+      continue;
+    end if;
+    v := nullif(m ->> 'marks', '')::numeric;
+    if v is not null and (v < 0 or v > p.full_marks) then
+      raise exception 'marks out of range' using errcode = '22023', hint = 'school.error.markRange';
+    end if;
+    insert into public.school_exam_marks (paper_id, roster_id, marks, absent, given_by)
+    values (p.id, (m ->> 'roster_id')::uuid, v, coalesce((m ->> 'absent')::boolean, false), auth.uid())
+    on conflict (paper_id, roster_id) do update set marks = excluded.marks, absent = excluded.absent, given_by = auth.uid(), given_at = now();
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+
+-- ------------------------------------------------------------- the result ----
+-- One section's result sheet: every student's subjects, total, percent, GPA and place.
+create or replace function public.school_exam_result(p_exam uuid, p_section uuid)
+returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); v jsonb;
+begin
+  if not public.is_school_staff() then raise exception 'school staff only' using errcode = '42501'; end if;
+  if not exists (select 1 from public.school_sections where id = p_section and school_id = v_school) then
+    raise exception 'not ours' using errcode = 'P0002', hint = 'school.error.notYours';
+  end if;
+  with papers as (
+    select * from public.school_exam_papers where exam_id = p_exam and section_id = p_section
+  ), sheet as (
+    select r.id as roster_id, r.roll, r.name,
+           sum(coalesce(m.marks, 0)) as got,
+           sum(p.full_marks) as out_of,
+           bool_or(coalesce(m.marks, 0) < p.pass_marks or coalesce(m.absent, false)) as failed,
+           count(m.id) as marked,
+           jsonb_agg(jsonb_build_object('subject', p.subject, 'marks', m.marks, 'full', p.full_marks,
+             'absent', coalesce(m.absent, false),
+             'pass', coalesce(m.marks, 0) >= p.pass_marks and not coalesce(m.absent, false),
+             'grade', public.grade_of(v_school, case when coalesce(m.absent, false) then 0 else round(100 * coalesce(m.marks, 0) / p.full_marks, 2) end))
+             order by p.sort, p.subject) as subjects
+      from public.school_roster r
+      cross join papers p
+      left join public.school_exam_marks m on m.paper_id = p.id and m.roster_id = r.id
+     where r.section_id = p_section
+     group by r.id, r.roll, r.name
+  ), placed as (
+    -- a failed subject means no GPA, the usual rule here, and the failed go last
+    select s.*,
+           case when s.out_of > 0 then round(100 * s.got / s.out_of, 2) end as percent,
+           case when s.failed then 0 else (select round(avg((public.grade_of(v_school,
+               case when (e ->> 'absent')::boolean then 0 else round(100 * coalesce((e ->> 'marks')::numeric, 0) / (e ->> 'full')::numeric, 2) end)
+               ->> 'point')::numeric), 2) from jsonb_array_elements(s.subjects) e) end as gpa,
+           case when s.failed then 'F' else (public.grade_of(v_school,
+               case when s.out_of > 0 then round(100 * s.got / s.out_of, 2) else 0 end) ->> 'letter') end as letter,
+           rank() over (order by case when s.failed then 1 else 0 end, s.got desc) as place
+      from sheet s
+  )
+  select jsonb_build_object(
+    'exam', (select jsonb_build_object('id', e.id, 'name', e.name, 'published', e.published) from public.school_exams e where e.id = p_exam),
+    'section', (select jsonb_build_object('id', c.id, 'class_id', c.class_id, 'name', c.name) from public.school_sections c where c.id = p_section),
+    'rows', coalesce(jsonb_agg(jsonb_build_object(
+      'roster_id', x.roster_id, 'roll', x.roll, 'name', x.name, 'subjects', x.subjects,
+      'got', x.got, 'full', x.out_of, 'marked', x.marked, 'percent', x.percent,
+      'failed', x.failed, 'gpa', x.gpa, 'grade', x.letter, 'place', x.place
+    ) order by x.place, x.roll), '[]'::jsonb)
+  ) into v from placed x;
+  return v;
+end $$;
+
+-- ---------------------------------------------------- student: my results ----
+-- Only published exams, and only this student's own line.
+create or replace function public.my_exam_results()
+returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare me public.profiles; v_section uuid;
+begin
+  select * into me from public.profiles where id = auth.uid() and is_active;
+  if not found or me.role::text <> 'student' or me.roster_id is null then return '[]'::jsonb; end if;
+  select section_id into v_section from public.school_roster where id = me.roster_id;
+  return (select coalesce(jsonb_agg(x.j order by x.starts_on desc), '[]'::jsonb) from (
+    select e.starts_on, jsonb_build_object(
+      'exam', e.name, 'starts_on', e.starts_on,
+      'subjects', (select coalesce(jsonb_agg(jsonb_build_object('subject', p.subject, 'marks', m.marks, 'full', p.full_marks,
+                      'absent', coalesce(m.absent, false), 'pass', coalesce(m.marks, 0) >= p.pass_marks and not coalesce(m.absent, false),
+                      'grade', public.grade_of(me.school_id, case when coalesce(m.absent, false) then 0 else round(100 * coalesce(m.marks, 0) / p.full_marks, 2) end))
+                      order by p.sort, p.subject), '[]'::jsonb)
+                     from public.school_exam_papers p
+                     left join public.school_exam_marks m on m.paper_id = p.id and m.roster_id = me.roster_id
+                    where p.exam_id = e.id and p.section_id = v_section),
+      'routine', (select coalesce(jsonb_agg(jsonb_build_object('subject', p.subject, 'on_date', p.on_date, 'starts_at', p.starts_at, 'room', p.room)
+                      order by p.on_date nulls last, p.starts_at nulls last), '[]'::jsonb)
+                     from public.school_exam_papers p where p.exam_id = e.id and p.section_id = v_section and p.on_date is not null)
+    ) as j
+      from public.school_exams e
+     where e.school_id = me.school_id and e.published
+       and exists (select 1 from public.school_exam_papers p where p.exam_id = e.id and p.section_id = v_section)
+  ) x);
+end $$;
+
+-- The exam routine of coming exams, shown to the student even before results.
+create or replace function public.my_exam_routine()
+returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare me public.profiles; v_section uuid;
+begin
+  select * into me from public.profiles where id = auth.uid() and is_active;
+  if not found or me.role::text <> 'student' or me.roster_id is null then return '[]'::jsonb; end if;
+  select section_id into v_section from public.school_roster where id = me.roster_id;
+  return (select coalesce(jsonb_agg(jsonb_build_object('exam', e.name, 'subject', p.subject, 'on_date', p.on_date,
+            'starts_at', p.starts_at, 'room', p.room, 'full_marks', p.full_marks)
+            order by p.on_date, p.starts_at), '[]'::jsonb)
+            from public.school_exam_papers p join public.school_exams e on e.id = p.exam_id
+           where p.section_id = v_section and p.on_date >= (now() at time zone 'Asia/Dhaka')::date);
+end $$;
+
+-- ---------------------------------------------------------------- grants ----
+revoke all on function public.grade_of(uuid, numeric) from public, anon;
+grant execute on function public.grade_of(uuid, numeric) to authenticated, service_role;
+do $$
+declare f text;
+begin
+  foreach f in array array[
+    'public.school_grade_table()', 'public.save_school_grades(jsonb)',
+    'public.save_school_exam(uuid, text, date, date)', 'public.publish_school_exam(uuid, boolean)',
+    'public.delete_school_exam(uuid)', 'public.school_exams_list()', 'public.school_exam_papers_list(uuid, uuid)',
+    'public.save_exam_paper(uuid, uuid, uuid, text, smallint, smallint, date, time, text)', 'public.delete_exam_paper(uuid)',
+    'public.exam_paper_marks(uuid)', 'public.save_exam_marks(uuid, jsonb)', 'public.school_exam_result(uuid, uuid)',
+    'public.my_exam_results()', 'public.my_exam_routine()'
+  ] loop
+    execute format('revoke all on function %s from public, anon', f);
+    execute format('grant execute on function %s to authenticated, service_role', f);
+  end loop;
+end $$;
+grant execute on function public.seed_school_grades(uuid) to service_role;
+
+
+-- >>> migrations/20261207000400_school_calendar_notices.sql
+-- =============================================================================
+-- School LMS part 4: the academic calendar, school notices, syllabus progress,
+-- and the teachers' own attendance and leave.
+--
+-- All six extras Rakib approved on 7 Dec; the printing, promotion and change
+-- log of that list are in part 5.
+-- =============================================================================
+
+-- ------------------------------------------------------- academic calendar ----
+-- The table itself came with part 2 (holidays already colour the routine).
+create or replace function public.school_calendar_list(p_from date default null, p_to date default null)
+returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); v_year uuid;
+begin
+  if not public.is_school_staff() then raise exception 'school staff only' using errcode = '42501'; end if;
+  v_year := public.school_current_year(v_school);
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'starts_on', c.starts_on, 'ends_on', c.ends_on,
+            'title', c.title, 'kind', c.kind,
+            'days', (c.ends_on - c.starts_on) + 1) order by c.starts_on), '[]'::jsonb)
+            from public.school_calendar c
+           where c.school_id = v_school and (v_year is null or c.year_id = v_year)
+             and (p_from is null or c.ends_on >= p_from) and (p_to is null or c.starts_on <= p_to));
+end $$;
+
+create or replace function public.save_school_calendar(p_id uuid, p_title text, p_starts date, p_ends date, p_kind text default 'holiday')
+returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); v_year uuid; v_id uuid;
+        v_title text := btrim(coalesce(p_title, '')); v_kind text := coalesce(nullif(btrim(p_kind), ''), 'holiday');
+begin
+  if not public.is_school_admin() then raise exception 'school admin only' using errcode = '42501'; end if;
+  v_year := public.school_current_year(v_school);
+  if v_year is null then raise exception 'no year' using errcode = 'P0002', hint = 'school.error.noYear'; end if;
+  if char_length(v_title) < 2 or char_length(v_title) > 120 or p_starts is null or p_ends is null or p_ends < p_starts
+     or v_kind not in ('holiday', 'exam', 'event') then
+    raise exception 'bad entry' using errcode = '22023', hint = 'school.error.calendar';
+  end if;
+  if p_id is null then
+    insert into public.school_calendar (school_id, year_id, starts_on, ends_on, title, kind)
+    values (v_school, v_year, p_starts, p_ends, v_title, v_kind) returning id into v_id;
+  else
+    update public.school_calendar set title = v_title, starts_on = p_starts, ends_on = p_ends, kind = v_kind
+     where id = p_id and school_id = v_school returning id into v_id;
+    if v_id is null then raise exception 'not found' using errcode = 'P0002', hint = 'school.error.notYours'; end if;
+  end if;
+  return v_id;
+end $$;
+
+create or replace function public.delete_school_calendar(p_id uuid)
+returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_school_admin() then raise exception 'school admin only' using errcode = '42501'; end if;
+  delete from public.school_calendar where id = p_id and school_id = public.my_school_id();
+  if not found then raise exception 'not found' using errcode = 'P0002', hint = 'school.error.notYours'; end if;
+end $$;
+
+-- ---------------------------------------------------------- school notices ----
+-- A notice goes to the whole school, to one class, or to one section.
+create table if not exists public.school_notices (
+  id          uuid primary key default gen_random_uuid(),
+  school_id   uuid not null references public.schools(id) on delete cascade,
+  title       text not null check (char_length(btrim(title)) between 2 and 120),
+  body        text not null check (char_length(btrim(body)) between 1 and 4000),
+  class_id    smallint check (class_id is null or class_id between 6 and 12),
+  section_id  uuid references public.school_sections(id) on delete cascade,
+  for_staff   boolean not null default false,  -- a notice for the teachers only
+  pinned      boolean not null default false,
+  created_by  uuid references public.profiles(id) on delete set null,
+  created_at  timestamptz not null default now()
+);
+create index if not exists school_notices_idx on public.school_notices (school_id, created_at desc);
+alter table public.school_notices enable row level security;
+revoke all on public.school_notices from anon, authenticated;
+grant all on public.school_notices to service_role;
+
+create or replace function public.school_notices_list()
+returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id();
+begin
+  if not public.is_school_staff() then raise exception 'school staff only' using errcode = '42501'; end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'title', n.title, 'body', n.body,
+            'class_id', n.class_id, 'section_id', n.section_id, 'for_staff', n.for_staff, 'pinned', n.pinned,
+            'section', (select c.name from public.school_sections c where c.id = n.section_id),
+            'by', p.full_name, 'created_at', n.created_at)
+            order by n.pinned desc, n.created_at desc), '[]'::jsonb)
+            from public.school_notices n left join public.profiles p on p.id = n.created_by
+           where n.school_id = v_school);
+end $$;
+
+create or replace function public.save_school_notice(p_id uuid, p_title text, p_body text,
+  p_class smallint default null, p_section uuid default null, p_staff boolean default false, p_pinned boolean default false)
+returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); v_id uuid;
+        v_title text := btrim(coalesce(p_title, '')); v_body text := btrim(coalesce(p_body, ''));
+begin
+  if not public.is_school_staff() then raise exception 'school staff only' using errcode = '42501'; end if;
+  if char_length(v_title) < 2 or char_length(v_title) > 120 or char_length(v_body) < 1 or char_length(v_body) > 4000 then
+    raise exception 'bad notice' using errcode = '22023', hint = 'school.error.notice';
+  end if;
+  if p_section is not null and not exists (select 1 from public.school_sections where id = p_section and school_id = v_school) then
+    raise exception 'not ours' using errcode = 'P0002', hint = 'school.error.notYours';
+  end if;
+  if p_id is null then
+    insert into public.school_notices (school_id, title, body, class_id, section_id, for_staff, pinned, created_by)
+    values (v_school, v_title, v_body, p_class, p_section, coalesce(p_staff, false), coalesce(p_pinned, false), auth.uid())
+    returning id into v_id;
+  else
+    update public.school_notices set title = v_title, body = v_body, class_id = p_class, section_id = p_section,
+           for_staff = coalesce(p_staff, false), pinned = coalesce(p_pinned, false)
+     where id = p_id and school_id = v_school returning id into v_id;
+    if v_id is null then raise exception 'not found' using errcode = 'P0002', hint = 'school.error.notYours'; end if;
+  end if;
+  return v_id;
+end $$;
+
+create or replace function public.delete_school_notice(p_id uuid)
+returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_school_staff() then raise exception 'school staff only' using errcode = '42501'; end if;
+  delete from public.school_notices where id = p_id and school_id = public.my_school_id();
+  if not found then raise exception 'not found' using errcode = 'P0002', hint = 'school.error.notYours'; end if;
+end $$;
+
+-- What a student sees: notices of their school meant for them, and the coming holidays.
+create or replace function public.my_school_notices()
+returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare me public.profiles; v_section uuid;
+begin
+  select * into me from public.profiles where id = auth.uid() and is_active;
+  if not found or me.school_id is null then return jsonb_build_object('notices', '[]'::jsonb, 'calendar', '[]'::jsonb); end if;
+  select section_id into v_section from public.school_roster where id = me.roster_id;
+  return jsonb_build_object(
+    'notices', (select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'title', n.title, 'body', n.body,
+                   'pinned', n.pinned, 'created_at', n.created_at) order by n.pinned desc, n.created_at desc), '[]'::jsonb)
+                  from public.school_notices n
+                 where n.school_id = me.school_id and not n.for_staff
+                   and (n.class_id is null or n.class_id = me.class_id)
+                   and (n.section_id is null or n.section_id = v_section)),
+    'calendar', (select coalesce(jsonb_agg(jsonb_build_object('starts_on', c.starts_on, 'ends_on', c.ends_on,
+                    'title', c.title, 'kind', c.kind) order by c.starts_on), '[]'::jsonb)
+                   from public.school_calendar c
+                  where c.school_id = me.school_id and c.ends_on >= (now() at time zone 'Asia/Dhaka')::date));
+end $$;
+
+-- -------------------------------------------------------- syllabus progress ----
+-- One line per chapter of a subject in a section: planned, and when it was finished.
+create table if not exists public.school_syllabus (
+  id           uuid primary key default gen_random_uuid(),
+  school_id    uuid not null references public.schools(id) on delete cascade,
+  section_id   uuid not null references public.school_sections(id) on delete cascade,
+  subject      text not null check (char_length(btrim(subject)) between 1 and 60),
+  chapter      text not null check (char_length(btrim(chapter)) between 1 and 120),
+  planned_on   date,
+  done_on      date,
+  teacher_id   uuid references public.profiles(id) on delete set null,
+  note         text check (note is null or char_length(note) <= 300),
+  sort         integer not null default 0,
+  unique (section_id, subject, chapter)
+);
+create index if not exists school_syllabus_idx on public.school_syllabus (school_id, section_id);
+alter table public.school_syllabus enable row level security;
+revoke all on public.school_syllabus from anon, authenticated;
+grant all on public.school_syllabus to service_role;
+
+create or replace function public.school_syllabus_list(p_section uuid)
+returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id();
+begin
+  if not public.is_school_staff() then raise exception 'school staff only' using errcode = '42501'; end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('subject', x.subject,
+            'done', x.done, 'total', x.total,
+            'chapters', x.chapters) order by x.subject), '[]'::jsonb)
+    from (select s.subject,
+                 count(*) filter (where s.done_on is not null) as done,
+                 count(*) as total,
+                 jsonb_agg(jsonb_build_object('id', s.id, 'chapter', s.chapter, 'planned_on', s.planned_on,
+                   'done_on', s.done_on, 'teacher', p.full_name, 'note', s.note) order by s.sort, s.chapter) as chapters
+            from public.school_syllabus s left join public.profiles p on p.id = s.teacher_id
+           where s.section_id = p_section and s.school_id = v_school
+           group by s.subject) x);
+end $$;
+
+-- p_rows: [{chapter, planned_on}] — adds the chapters of one subject, keeping what is already done.
+create or replace function public.save_syllabus_plan(p_section uuid, p_subject text, p_rows jsonb)
+returns integer
+language plpgsql security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); r jsonb; n int := 0; v_subject text := btrim(coalesce(p_subject, ''));
+begin
+  if not public.is_school_staff() then raise exception 'school staff only' using errcode = '42501'; end if;
+  if not exists (select 1 from public.school_sections where id = p_section and school_id = v_school) then
+    raise exception 'not ours' using errcode = 'P0002', hint = 'school.error.notYours';
+  end if;
+  if char_length(v_subject) < 1 or jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) > 100 then
+    raise exception 'bad syllabus' using errcode = '22023', hint = 'school.error.syllabus';
+  end if;
+  for r in select * from jsonb_array_elements(p_rows) loop
+    if btrim(coalesce(r ->> 'chapter', '')) = '' then continue; end if;
+    n := n + 1;
+    insert into public.school_syllabus (school_id, section_id, subject, chapter, planned_on, sort)
+    values (v_school, p_section, v_subject, btrim(r ->> 'chapter'), nullif(r ->> 'planned_on', '')::date, n)
+    on conflict (section_id, subject, chapter) do update set planned_on = excluded.planned_on, sort = excluded.sort;
+  end loop;
+  return n;
+end $$;
+
+create or replace function public.mark_syllabus_done(p_id uuid, p_done boolean, p_note text default null)
+returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_school_staff() then raise exception 'school staff only' using errcode = '42501'; end if;
+  update public.school_syllabus
+     set done_on = case when coalesce(p_done, false) then (now() at time zone 'Asia/Dhaka')::date end,
+         teacher_id = case when coalesce(p_done, false) then auth.uid() end,
+         note = nullif(btrim(coalesce(p_note, '')), '')
+   where id = p_id and school_id = public.my_school_id();
+  if not found then raise exception 'not found' using errcode = 'P0002', hint = 'school.error.notYours'; end if;
+end $$;
+
+create or replace function public.delete_syllabus_row(p_id uuid)
+returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_school_staff() then raise exception 'school staff only' using errcode = '42501'; end if;
+  delete from public.school_syllabus where id = p_id and school_id = public.my_school_id();
+  if not found then raise exception 'not found' using errcode = 'P0002', hint = 'school.error.notYours'; end if;
+end $$;
+
+-- ----------------------------------------------- teacher attendance and leave ----
+create table if not exists public.school_staff_days (
+  id          uuid primary key default gen_random_uuid(),
+  school_id   uuid not null references public.schools(id) on delete cascade,
+  teacher_id  uuid not null references public.profiles(id) on delete cascade,
+  on_date     date not null,
+  status      text not null default 'present' check (status in ('present', 'absent', 'late', 'leave')),
+  note        text check (note is null or char_length(note) <= 200),
+  marked_by   uuid references public.profiles(id) on delete set null,
+  marked_at   timestamptz not null default now(),
+  unique (teacher_id, on_date)
+);
+create index if not exists school_staff_days_idx on public.school_staff_days (school_id, on_date);
+
+create table if not exists public.school_leaves (
+  id          uuid primary key default gen_random_uuid(),
+  school_id   uuid not null references public.schools(id) on delete cascade,
+  teacher_id  uuid not null references public.profiles(id) on delete cascade,
+  starts_on   date not null,
+  ends_on     date not null check (ends_on >= starts_on),
+  reason      text not null check (char_length(btrim(reason)) between 2 and 300),
+  status      text not null default 'pending' check (status in ('pending', 'approved', 'refused')),
+  decided_by  uuid references public.profiles(id) on delete set null,
+  created_at  timestamptz not null default now()
+);
+create index if not exists school_leaves_idx on public.school_leaves (school_id, starts_on desc);
+
+alter table public.school_staff_days enable row level security;
+alter table public.school_leaves enable row level security;
+revoke all on public.school_staff_days, public.school_leaves from anon, authenticated;
+grant all on public.school_staff_days, public.school_leaves to service_role;
+
+-- One day's teacher attendance, with each teacher's month so far and open leave.
+create or replace function public.school_staff_day(p_date date default null)
+returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); v_date date := coalesce(p_date, (now() at time zone 'Asia/Dhaka')::date);
+begin
+  if not public.is_school_staff() then raise exception 'school staff only' using errcode = '42501'; end if;
+  return jsonb_build_object(
+    'date', v_date,
+    'may_take', public.is_school_admin(),
+    'teachers', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', p.full_name,
+        'status', coalesce(d.status, 'present'), 'marked', d.id is not null, 'note', d.note,
+        'present_days', (select count(*) from public.school_staff_days x
+                          where x.teacher_id = p.id and x.status = 'present'
+                            and x.on_date >= date_trunc('month', v_date)::date and x.on_date <= v_date),
+        'on_leave', exists (select 1 from public.school_leaves l where l.teacher_id = p.id and l.status = 'approved'
+                             and v_date between l.starts_on and l.ends_on)) order by p.full_name), '[]'::jsonb)
+      from public.profiles p
+      left join public.school_staff_days d on d.teacher_id = p.id and d.on_date = v_date
+     where p.school_id = v_school and p.role::text in ('school_teacher', 'school_admin') and p.is_active));
+end $$;
+
+-- p_marks: [{teacher_id, status, note}]
+create or replace function public.save_staff_attendance(p_date date, p_marks jsonb)
+returns integer
+language plpgsql security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); v_date date := coalesce(p_date, (now() at time zone 'Asia/Dhaka')::date);
+        m jsonb; n int := 0;
+begin
+  if not public.is_school_admin() then raise exception 'school admin only' using errcode = '42501'; end if;
+  if v_date > (now() at time zone 'Asia/Dhaka')::date then
+    raise exception 'future' using errcode = '22023', hint = 'school.error.attendanceDate';
+  end if;
+  for m in select * from jsonb_array_elements(coalesce(p_marks, '[]'::jsonb)) loop
+    if not exists (select 1 from public.profiles p where p.id = (m ->> 'teacher_id')::uuid and p.school_id = v_school
+                     and p.role::text in ('school_teacher', 'school_admin')) then continue; end if;
+    insert into public.school_staff_days (school_id, teacher_id, on_date, status, note, marked_by)
+    values (v_school, (m ->> 'teacher_id')::uuid, v_date, coalesce(m ->> 'status', 'present'),
+            nullif(btrim(coalesce(m ->> 'note', '')), ''), auth.uid())
+    on conflict (teacher_id, on_date) do update set status = excluded.status, note = excluded.note,
+      marked_by = auth.uid(), marked_at = now();
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+
+create or replace function public.school_leaves_list()
+returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); v_admin boolean := public.is_school_admin();
+begin
+  if not public.is_school_staff() then raise exception 'school staff only' using errcode = '42501'; end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'teacher_id', l.teacher_id, 'teacher', p.full_name,
+            'starts_on', l.starts_on, 'ends_on', l.ends_on, 'reason', l.reason, 'status', l.status,
+            'days', (l.ends_on - l.starts_on) + 1, 'mine', l.teacher_id = auth.uid())
+            order by case when l.status = 'pending' then 0 else 1 end, l.starts_on desc), '[]'::jsonb)
+            from public.school_leaves l join public.profiles p on p.id = l.teacher_id
+           where l.school_id = v_school and (v_admin or l.teacher_id = auth.uid()));
+end $$;
+
+create or replace function public.ask_leave(p_starts date, p_ends date, p_reason text)
+returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); v_id uuid; v_reason text := btrim(coalesce(p_reason, ''));
+begin
+  if not public.is_school_staff() then raise exception 'school staff only' using errcode = '42501'; end if;
+  if p_starts is null or p_ends is null or p_ends < p_starts or char_length(v_reason) < 2 or char_length(v_reason) > 300 then
+    raise exception 'bad leave' using errcode = '22023', hint = 'school.error.leave';
+  end if;
+  insert into public.school_leaves (school_id, teacher_id, starts_on, ends_on, reason)
+  values (v_school, auth.uid(), p_starts, p_ends, v_reason) returning id into v_id;
+  return v_id;
+end $$;
+
+create or replace function public.decide_leave(p_id uuid, p_approve boolean)
+returns void
+language plpgsql security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); l public.school_leaves;
+begin
+  if not public.is_school_admin() then raise exception 'school admin only' using errcode = '42501'; end if;
+  update public.school_leaves set status = case when coalesce(p_approve, false) then 'approved' else 'refused' end,
+         decided_by = auth.uid()
+   where id = p_id and school_id = v_school returning * into l;
+  if l.id is null then raise exception 'not found' using errcode = 'P0002', hint = 'school.error.notYours'; end if;
+  -- an approved leave also marks those days on the teacher's attendance
+  if coalesce(p_approve, false) then
+    insert into public.school_staff_days (school_id, teacher_id, on_date, status, note, marked_by)
+    select v_school, l.teacher_id, d.day, 'leave', l.reason, auth.uid()
+      from (select ts::date as day from generate_series(l.starts_on, l.ends_on, interval '1 day') ts) d
+    on conflict (teacher_id, on_date) do update set status = 'leave', note = excluded.note, marked_by = auth.uid(), marked_at = now();
+  end if;
+end $$;
+
+-- ---------------------------------------------------------------- grants ----
+do $$
+declare f text;
+begin
+  foreach f in array array[
+    'public.school_calendar_list(date, date)', 'public.save_school_calendar(uuid, text, date, date, text)',
+    'public.delete_school_calendar(uuid)', 'public.school_notices_list()',
+    'public.save_school_notice(uuid, text, text, smallint, uuid, boolean, boolean)', 'public.delete_school_notice(uuid)',
+    'public.my_school_notices()', 'public.school_syllabus_list(uuid)', 'public.save_syllabus_plan(uuid, text, jsonb)',
+    'public.mark_syllabus_done(uuid, boolean, text)', 'public.delete_syllabus_row(uuid)',
+    'public.school_staff_day(date)', 'public.save_staff_attendance(date, jsonb)', 'public.school_leaves_list()',
+    'public.ask_leave(date, date, text)', 'public.decide_leave(uuid, boolean)'
+  ] loop
+    execute format('revoke all on function %s from public, anon', f);
+    execute format('grant execute on function %s to authenticated, service_role', f);
+  end loop;
+end $$;
+
+
+-- >>> migrations/20261207000500_school_promotion_log.sql
+-- =============================================================================
+-- School LMS part 5: one-click promotion to the new year, and the change log.
+--
+-- Promotion moves the school's own list (roster) only. A student's class on
+-- আমার দূরশিক্ষণ still changes the usual way, by request and RBC approval.
+-- =============================================================================
+
+-- --------------------------------------------------------------- change log ----
+create table if not exists public.school_change_log (
+  id          bigint generated always as identity primary key,
+  school_id   uuid not null references public.schools(id) on delete cascade,
+  actor_id    uuid references public.profiles(id) on delete set null,
+  area        text not null,           -- routine, roster, section, exam, marks, calendar, notice, grades, year, leave
+  action      text not null check (action in ('insert', 'update', 'delete', 'promote')),
+  summary     text not null,
+  at          timestamptz not null default now()
+);
+create index if not exists school_change_log_idx on public.school_change_log (school_id, at desc);
+alter table public.school_change_log enable row level security;
+revoke all on public.school_change_log from anon, authenticated;
+grant all on public.school_change_log to service_role;
+
+-- One trigger function for every school table: what changed, by whom, in a short line.
+create or replace function public.log_school_change()
+returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare j jsonb; o jsonb; v_school uuid; v_summary text; v_area text := tg_argv[0];
+begin
+  -- a one-click promotion writes its own single line instead of one per student
+  if current_setting('school.bulk', true) = 'on' then return null; end if;
+  if tg_op = 'DELETE' then j := to_jsonb(old); else j := to_jsonb(new); end if;
+  if tg_op = 'UPDATE' then o := to_jsonb(old); end if;
+  if v_area = 'marks' then
+    select p.school_id, p.subject || ' · ' || coalesce((select x.name from public.school_roster x where x.id = (j ->> 'roster_id')::uuid), '')
+      into v_school, v_summary from public.school_exam_papers p where p.id = (j ->> 'paper_id')::uuid;
+    if tg_op <> 'DELETE' then
+      v_summary := v_summary || ' = ' || coalesce(j ->> 'marks', case when (j ->> 'absent')::boolean then 'absent' else '—' end);
+    end if;
+  else
+    v_school := (j ->> 'school_id')::uuid;
+    v_summary := case v_area
+      when 'routine' then j ->> 'subject'
+      when 'roster' then (j ->> 'name') || ' (' || (j ->> 'roll') || ')'
+      when 'section' then (j ->> 'class_id') || ' · ' || (j ->> 'name')
+      when 'exam' then j ->> 'name'
+      when 'calendar' then (j ->> 'title') || ' · ' || (j ->> 'starts_on')
+      when 'notice' then j ->> 'title'
+      when 'year' then j ->> 'name'
+      when 'leave' then (j ->> 'starts_on') || ' – ' || (j ->> 'ends_on') || ' · ' || (j ->> 'status')
+      else '' end;
+  end if;
+  -- an update that only touched a timestamp is not worth a line
+  if tg_op = 'UPDATE' and (j - 'updated_at' - 'given_at' - 'marked_at') = (o - 'updated_at' - 'given_at' - 'marked_at') then
+    return null;
+  end if;
+  if v_school is not null then
+    insert into public.school_change_log (school_id, actor_id, area, action, summary)
+    values (v_school, auth.uid(), v_area, lower(tg_op), left(coalesce(v_summary, ''), 200));
+  end if;
+  return null;
+end $$;
+revoke all on function public.log_school_change() from public, anon, authenticated;
+
+do $$
+declare t text[];
+begin
+  foreach t slice 1 in array array[
+    array['school_routine', 'routine'], array['school_roster', 'roster'], array['school_sections', 'section'],
+    array['school_exams', 'exam'], array['school_exam_marks', 'marks'], array['school_calendar', 'calendar'],
+    array['school_notices', 'notice'], array['school_years', 'year'], array['school_leaves', 'leave']
+  ] loop
+    execute format('drop trigger if exists log_change on public.%I', t[1]);
+    execute format('create trigger log_change after insert or update or delete on public.%I
+                    for each row execute function public.log_school_change(%L)', t[1], t[2]);
+  end loop;
+end $$;
+
+create or replace function public.school_change_log_list(p_area text default null, p_limit integer default 100)
+returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.is_school_admin() then raise exception 'school admin only' using errcode = '42501'; end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'area', x.area, 'action', x.action,
+            'summary', x.summary, 'at', x.at, 'by', x.by) order by x.at desc, x.id desc), '[]'::jsonb)
+    from (select l.id, l.area, l.action, l.summary, l.at, p.full_name as by
+            from public.school_change_log l left join public.profiles p on p.id = l.actor_id
+           where l.school_id = public.my_school_id() and (p_area is null or l.area = p_area)
+           order by l.at desc, l.id desc limit least(greatest(coalesce(p_limit, 100), 1), 500)) x);
+end $$;
+
+-- --------------------------------------------------------------- promotion ----
+-- What will happen, before anything is done: each section, where it goes, how many students.
+create or replace function public.school_promotion_preview()
+returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); v_year uuid;
+begin
+  if not public.is_school_admin() then raise exception 'school admin only' using errcode = '42501'; end if;
+  v_year := public.school_current_year(v_school);
+  return (select coalesce(jsonb_agg(jsonb_build_object('section_id', c.id, 'class_id', c.class_id, 'name', c.name,
+            'group_code', c.group_code,
+            'students', (select count(*) from public.school_roster r where r.section_id = c.id),
+            -- the class goes up only where this school teaches the next class
+            'to_class', case when exists (select 1 from public.school_sections n where n.year_id = v_year and n.class_id = c.class_id + 1)
+                             then c.class_id + 1 end
+          ) order by c.class_id, c.sort, c.name), '[]'::jsonb)
+            from public.school_sections c where c.year_id = v_year);
+end $$;
+
+-- One click: a new year becomes current, each section gets its next-class twin,
+-- and every student on the list moves up with their roll. Students in p_hold stay
+-- in the same class; students of the top class finish and stay in the old year.
+create or replace function public.promote_school_year(p_name text, p_starts date, p_ends date, p_hold uuid[] default '{}')
+returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare v_school uuid := public.my_school_id(); v_old uuid; v_new uuid; c public.school_sections;
+        v_to smallint; v_target uuid; v_moved int := 0; v_held int := 0; v_done int := 0; n int;
+        v_name text := btrim(coalesce(p_name, ''));
+begin
+  if not public.is_school_admin() then raise exception 'school admin only' using errcode = '42501'; end if;
+  v_old := public.school_current_year(v_school);
+  if v_old is null then raise exception 'no year' using errcode = 'P0002', hint = 'school.error.noYear'; end if;
+  if char_length(v_name) < 2 or char_length(v_name) > 20 or p_starts is null or p_ends is null or p_ends <= p_starts
+     or exists (select 1 from public.school_years where school_id = v_school and name = v_name) then
+    raise exception 'bad year' using errcode = '22023', hint = 'school.error.promoteYear';
+  end if;
+
+  perform set_config('school.bulk', 'on', true);
+  update public.school_years set is_current = false where id = v_old;
+  insert into public.school_years (school_id, name, starts_on, ends_on, is_current)
+  values (v_school, v_name, p_starts, p_ends, true) returning id into v_new;
+
+  for c in select * from public.school_sections where year_id = v_old order by class_id desc loop
+    v_to := case when exists (select 1 from public.school_sections n where n.year_id = v_old and n.class_id = c.class_id + 1)
+                 then c.class_id + 1 end;
+    -- the twin in the next class (group carries on from class 9; class 8 → 9 starts without one)
+    if v_to is not null then
+      insert into public.school_sections (school_id, year_id, class_id, name, group_code, sort)
+      values (v_school, v_new, v_to, c.name, case when v_to >= 9 then c.group_code end, c.sort)
+      on conflict (year_id, class_id, name) do update set sort = excluded.sort
+      returning id into v_target;
+      update public.school_roster r set section_id = v_target, updated_at = now()
+       where r.section_id = c.id and not (r.id = any(coalesce(p_hold, '{}')));
+      get diagnostics n = row_count; v_moved := v_moved + n;
+    else
+      select count(*) into n from public.school_roster r where r.section_id = c.id and not (r.id = any(coalesce(p_hold, '{}')));
+      v_done := v_done + n;
+    end if;
+    -- held back: the same class again, in the new year
+    if exists (select 1 from public.school_roster r where r.section_id = c.id and r.id = any(coalesce(p_hold, '{}'))) then
+      insert into public.school_sections (school_id, year_id, class_id, name, group_code, sort)
+      values (v_school, v_new, c.class_id, c.name, c.group_code, c.sort)
+      on conflict (year_id, class_id, name) do update set sort = excluded.sort
+      returning id into v_target;
+      update public.school_roster r set section_id = v_target, updated_at = now()
+       where r.section_id = c.id and r.id = any(p_hold)
+         and not exists (select 1 from public.school_roster x where x.section_id = v_target and x.roll = r.roll);
+      get diagnostics n = row_count; v_held := v_held + n;
+    end if;
+  end loop;
+
+  -- the lowest class starts empty, ready for the new intake's Excel list
+  insert into public.school_sections (school_id, year_id, class_id, name, group_code, sort)
+  select v_school, v_new, c2.class_id, c2.name, c2.group_code, c2.sort
+    from public.school_sections c2
+   where c2.year_id = v_old and c2.class_id = (select min(class_id) from public.school_sections where year_id = v_old)
+  on conflict (year_id, class_id, name) do nothing;
+
+  perform set_config('school.bulk', 'off', true);
+  insert into public.school_change_log (school_id, actor_id, area, action, summary)
+  values (v_school, auth.uid(), 'year', 'promote', v_name || ': ' || v_moved || ' up, ' || v_held || ' held, ' || v_done || ' finished');
+  return jsonb_build_object('year_id', v_new, 'moved', v_moved, 'held', v_held, 'finished', v_done);
+end $$;
+
+do $$
+declare f text;
+begin
+  foreach f in array array[
+    'public.school_change_log_list(text, integer)', 'public.school_promotion_preview()',
+    'public.promote_school_year(text, date, date, uuid[])'
+  ] loop
+    execute format('revoke all on function %s from public, anon', f);
+    execute format('grant execute on function %s to authenticated, service_role', f);
+  end loop;
+end $$;
+
+-- ------------------------------------------- RBC admin: how each school uses it ----
+-- The same list as before, plus exams, today's attendance and the last change.
+create or replace function public.admin_schools()
+returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare v jsonb; v_today date := (now() at time zone 'Asia/Dhaka')::date;
+begin
+  if not public.is_admin() then raise exception 'admin only' using errcode = '42501'; end if;
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'id', s.id, 'name', s.name, 'district', s.district, 'is_registered', s.is_registered, 'code', s.code,
+           'students', (select count(*) from public.profiles p where p.school_id = s.id and p.role::text = 'student'),
+           'teachers', (select count(*) from public.profiles p where p.school_id = s.id and p.role::text = 'school_teacher'),
+           'homework', (select count(*) from public.homework h where h.school_id = s.id),
+           'year', (select y.name from public.school_years y where y.school_id = s.id and y.is_current),
+           'sections', (select count(*) from public.school_sections c join public.school_years y on y.id = c.year_id and y.is_current where c.school_id = s.id),
+           'roster', (select count(*) from public.school_roster r join public.school_sections c on c.id = r.section_id
+                        join public.school_years y on y.id = c.year_id and y.is_current where r.school_id = s.id),
+           'matched', (select count(*) from public.school_roster r join public.school_sections c on c.id = r.section_id
+                        join public.school_years y on y.id = c.year_id and y.is_current where r.school_id = s.id and r.student_id is not null),
+           'pending', (select count(*) from public.school_join_requests j where j.school_id = s.id and j.status = 'pending'),
+           'exams', (select count(*) from public.school_exams e join public.school_years y on y.id = e.year_id and y.is_current where e.school_id = s.id),
+           'att_taken', (select count(distinct a.section_id) from public.school_attendance a where a.school_id = s.id and a.on_date = v_today),
+           'last_change', (select max(l.at) from public.school_change_log l where l.school_id = s.id),
+           'admins', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', p.full_name, 'phone', p.phone, 'active', p.is_active) order by p.full_name), '[]'::jsonb)
+                        from public.profiles p where p.school_id = s.id and p.role::text = 'school_admin')
+         ) order by s.name), '[]'::jsonb) into v
+    from public.schools s;
+  return v;
+end $$;
+
+
 -- >>> seed.sql
 -- =============================================================================
 -- Reference and sample data for the demo.

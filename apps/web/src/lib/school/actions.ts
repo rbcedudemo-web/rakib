@@ -128,7 +128,7 @@ export async function saveHomework(input: {
     p_due: due.toISOString(),
   });
   if (error) return fail(error);
-  revalidatePath("/school");
+  revalidatePath("/school", "layout");
   return { ok: true, id: data as string };
 }
 
@@ -137,7 +137,7 @@ export async function deleteHomework(id: string): Promise<SchoolResult> {
   const supabase = await createClient();
   const { error } = await supabase.rpc("delete_homework", { p_id: id });
   if (error) return fail(error);
-  revalidatePath("/school");
+  revalidatePath("/school", "layout");
   return { ok: true };
 }
 

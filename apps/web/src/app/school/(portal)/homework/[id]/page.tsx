@@ -50,7 +50,7 @@ export default async function HomeworkPage({ params }: { params: Promise<{ id: s
 
   return (
     <main className="space-y-4">
-      <Link href="/school#homework" className="text-sm font-semibold text-primary-700 hover:underline">← {t("school.hw.back")}</Link>
+      <Link href="/school/homework" className="text-sm font-semibold text-primary-700 hover:underline">← {t("school.hw.back")}</Link>
       <Card className="space-y-2">
         <p className="text-xs font-semibold text-primary-700">
           {t("class.label")} {num(h.class_id)} · {h.subject}{h.chapter ? ` · ${h.chapter}` : ""}{h.teacher_name ? ` · ${h.teacher_name}` : ""}

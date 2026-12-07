@@ -151,7 +151,7 @@ export async function giveHomework(input: {
     },
   });
   if (error) return fail(error);
-  revalidatePath("/school");
+  revalidatePath("/school", "layout");
   return { ok: true, id: data as string };
 }
 

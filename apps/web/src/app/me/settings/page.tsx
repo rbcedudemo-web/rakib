@@ -5,6 +5,7 @@ import { DEVICE_COOKIE } from "@/lib/auth/devices";
 import { getT } from "@/lib/i18n-server";
 import { createClient } from "@/lib/supabase/server";
 import { Card } from "@/components/ui";
+import { SchoolJoin, type MySchool } from "@/components/school/SchoolJoin";
 import { ClassChangeForm, DeviceList, PasswordForm, SchoolForm, type ClassStatus } from "./SettingsForms";
 
 export const metadata = { title: "Settings" };
@@ -13,11 +14,12 @@ export default async function SettingsPage() {
   const { profile } = await requireRole("student");
   const { t, locale } = await getT();
   const supabase = await createClient();
-  const [{ data: devices }, { data: status }, { data: schools }, { data: limits }] = await Promise.all([
+  const [{ data: devices }, { data: status }, { data: schools }, { data: limits }, { data: mySchool }] = await Promise.all([
     supabase.from("user_devices").select("id, device_id, label, last_seen_at").eq("user_id", profile.id).order("created_at"),
     supabase.rpc("my_class_status"),
     supabase.from("schools").select("id, name").eq("is_registered", true).order("name").returns<{ id: string; name: string }[]>(),
     supabase.from("settings").select("key, value").in("key", ["max_devices", "class_down_tries", "class_block_days"]),
+    supabase.rpc("my_school"),
   ]);
   const limit = (key: string, fallback: number) => {
     const v = Number((limits ?? []).find((s) => s.key === key)?.value);
@@ -38,7 +40,8 @@ export default async function SettingsPage() {
       <Card id="school" className="space-y-3">
         <h2 className="text-lg font-bold text-neutral-900">{t("settings.school")}</h2>
         <p className="text-sm text-neutral-600">{t("settings.schoolNote")}</p>
-        <SchoolForm schools={schools ?? []} initialId={profile.school_id ?? null} initialName={profile.school_name ?? ""} />
+        <SchoolForm schools={schools ?? []} initialId={profile.requested_school_id ?? profile.school_id ?? null} initialName={profile.school_name ?? ""} />
+        {mySchool && <SchoolJoin school={mySchool as MySchool} />}
       </Card>
 
       <Card id="class" className="space-y-3">

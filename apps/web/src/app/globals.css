@@ -33,3 +33,13 @@
     margin: 12mm;
   }
 }
+
+/* Pages placed inside a portal frame (admin, school, teacher) keep their own width but not the outer page padding. */
+.shell-body .page {
+  margin-left: 0;
+  margin-right: 0;
+  padding: 0;
+}
+@media print {
+  .shell-aside, .shell-top { display: none !important; }
+}
