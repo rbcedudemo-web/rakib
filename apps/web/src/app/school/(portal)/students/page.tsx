@@ -7,6 +7,7 @@ import { Badge, Card } from "@/components/ui";
 import { DownloadButtons } from "@/components/reports/StudentReport";
 import { PageTitle } from "@/components/shell/PortalShell";
 import { cn } from "@/lib/cn";
+import { BulkBar, BulkCheck, BulkProvider } from "@/components/school/Bulk";
 import { JoinDecision, RosterDelete, RosterGroup, RosterImport, RosterRowForm, type SectionOption } from "./StudentForms";
 
 export const metadata = { title: "Students" };
@@ -73,9 +74,12 @@ async function ListTab({ section, admin }: { section?: string; admin: boolean })
         ))}
         <span className="ml-auto text-sm text-neutral-600">{t("school.section.linked", { n: num(linked), total: num(rows.length) })}</span>
       </div>
+      <BulkProvider kind="roster" ids={admin ? rows.map((r) => r.id) : []}>
+      {admin && <BulkBar />}
       <div className="overflow-x-auto rounded-[14px] border border-neutral-200 bg-white">
         <table className="w-full min-w-[680px] text-left text-sm">
           <thead className="bg-neutral-50 text-xs text-neutral-600"><tr>
+            {admin && <th className="w-8 px-3 py-2" />}
             <th className="px-3 py-2 font-semibold">{t("school.roster.col.class")}</th>
             <th className="px-3 py-2 font-semibold">{t("school.roster.col.roll")}</th>
             <th className="px-3 py-2 font-semibold">{t("school.roster.col.name")}</th>
@@ -88,6 +92,7 @@ async function ListTab({ section, admin }: { section?: string; admin: boolean })
           <tbody className="divide-y divide-neutral-100">
             {rows.map((r) => (
               <tr key={r.id}>
+                {admin && <td className="px-3 py-2"><BulkCheck id={r.id} label={r.name} /></td>}
                 <td className="px-3 py-2">{num(r.class_id)} {r.section}</td>
                 <td className="px-3 py-2 tabular-nums">{num(r.roll)}</td>
                 <td className="px-3 py-2 font-semibold text-neutral-900">{r.name}</td>
@@ -102,6 +107,7 @@ async function ListTab({ section, admin }: { section?: string; admin: boolean })
           </tbody>
         </table>
       </div>
+      </BulkProvider>
     </div>
   );
 }

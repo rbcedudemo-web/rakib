@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { Badge, Card } from "@/components/ui";
 import { AccountActive, AddAccount } from "@/app/admin/(panel)/schools/SchoolForms";
 import { TeacherImport } from "./TeacherImport";
+import { BulkBar, BulkCheck, BulkProvider, TeacherDelete } from "@/components/school/Bulk";
 import { PageTitle } from "@/components/shell/PortalShell";
 
 export const metadata = { title: "Teachers" };
@@ -26,18 +27,22 @@ export default async function SchoolTeachers() {
       {teachers.length === 0 ? (
         <Card className="text-neutral-600">{t("school.teachers.empty")}</Card>
       ) : (
-        <ul className="space-y-2">
+        <BulkProvider kind="teachers" ids={teachers.map((x) => x.id)}>
+        <BulkBar actions={["off", "on", "delete"]} />
+        <ul className="mt-2 space-y-2">
           {teachers.map((x) => (
             <li key={x.id}>
-              <Card className="flex flex-wrap items-center gap-2">
+              <Card className="flex flex-wrap items-center gap-2 py-3">
+                <BulkCheck id={x.id} label={x.name ?? undefined} />
                 <span className="font-semibold text-neutral-900">{x.name ?? "—"}</span>
                 <span className="text-sm text-neutral-600">{x.phone ? formatBdPhone(x.phone) : ""}</span>
                 {!x.active && <Badge tone="gray">{t("school.account.offBadge")}</Badge>}
-                <span className="ml-auto"><AccountActive id={x.id} active={x.active} /></span>
+                <span className="ml-auto flex items-center gap-1"><AccountActive id={x.id} active={x.active} /><TeacherDelete id={x.id} /></span>
               </Card>
             </li>
           ))}
         </ul>
+        </BulkProvider>
       )}
     </main>
   );

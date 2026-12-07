@@ -1640,6 +1640,21 @@ const bn = {
   "school.roster.phoneN": "অভিভাবকের মোবাইল {n}",
   "school.roster.addNote": "স্কুল আইডি নিজে থেকে তৈরি হবে। মোবাইল নম্বর শুধু অভিভাবকের SMS-এর জন্য, সর্বোচ্চ ৩টি।",
   "school.roster.editNote": "শাখা বা রোল বদলালেও স্কুল আইডি একই থাকবে, অ্যাপের সংযোগও থাকবে।",
+  "school.bulk.pick": "বাছুন",
+  "school.bulk.all": "সব বাছুন ({n}টি)",
+  "school.bulk.picked": "{n}টি বাছা হয়েছে",
+  "school.bulk.delete": "মুছে ফেলুন",
+  "school.bulk.sure": "হ্যাঁ, {n}টি মুছে ফেলুন",
+  "school.bulk.done": "{n}টি সম্পন্ন হয়েছে।",
+  "school.bulk.doneSome": "{n}টি সম্পন্ন হয়েছে, {failed}টি হয়নি।",
+  "school.bulk.none": "কিছু বাছা হয়নি।",
+  "school.bulk.teacherWarn": "মুছে ফেললে এই শিক্ষকদের লগইন স্থায়ীভাবে চলে যাবে। তাঁদের দেওয়া হোমওয়ার্ক, নম্বর আর রুটিনের ঘণ্টা থাকবে, শুধু শিক্ষকের নাম থাকবে না।",
+  "school.bulk.deleteOne": "পুরোপুরি মুছে ফেলুন",
+  "school.bulk.deleteOneSure": "নিশ্চিত, মুছে ফেলুন",
+  "school.bulk.clearWeek": "এই শাখার পুরো সপ্তাহের রুটিন মুছুন",
+  "school.bulk.clearWeekWarn": "এই শাখার সব ঘণ্টা মুছে যাবে।",
+  "school.bulk.clearWeekSure": "হ্যাঁ, মুছে ফেলুন",
+  "school.bulk.cancel": "না, থাক",
 } as const;
 
 export type MessageKey = keyof typeof bn;
@@ -3282,6 +3297,21 @@ const en: Record<MessageKey, string> = {
   "school.roster.phoneN": "Guardian mobile {n}",
   "school.roster.addNote": "The school ID is made automatically. Mobile numbers are only for guardian SMS, up to 3.",
   "school.roster.editNote": "Changing the section or roll keeps the same school ID and the app link.",
+  "school.bulk.pick": "Select",
+  "school.bulk.all": "Select all ({n})",
+  "school.bulk.picked": "{n} selected",
+  "school.bulk.delete": "Delete",
+  "school.bulk.sure": "Yes, delete {n}",
+  "school.bulk.done": "{n} done.",
+  "school.bulk.doneSome": "{n} done, {failed} not done.",
+  "school.bulk.none": "Nothing selected.",
+  "school.bulk.teacherWarn": "Deleting removes these teachers' logins for good. Homework, marks and routine periods they made stay, without the teacher's name.",
+  "school.bulk.deleteOne": "Delete for good",
+  "school.bulk.deleteOneSure": "Sure, delete",
+  "school.bulk.clearWeek": "Delete this section's whole week of routine",
+  "school.bulk.clearWeekWarn": "Every period of this section will be removed.",
+  "school.bulk.clearWeekSure": "Yes, delete",
+  "school.bulk.cancel": "No, keep it",
 };
 
 export const messages: Record<Locale, Record<MessageKey, string>> = { bn, en };

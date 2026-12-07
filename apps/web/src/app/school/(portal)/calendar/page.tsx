@@ -5,6 +5,7 @@ import { createClient, getSession } from "@/lib/supabase/server";
 import { PageTitle } from "@/components/shell/PortalShell";
 import { IconChip, Panel, type Hue } from "@/components/shell/Tiles";
 import { CalendarForm, DeleteEntry } from "./CalendarForms";
+import { BulkBar, BulkCheck, BulkProvider } from "@/components/school/Bulk";
 
 export const metadata = { title: "Calendar" };
 
@@ -34,11 +35,14 @@ export default async function CalendarPage() {
         {list.length === 0 ? (
           <p className="text-sm text-neutral-600">{t("school.cal.none")}</p>
         ) : (
+          <BulkProvider kind="calendar" ids={admin ? list.map((e) => e.id) : []}>
+          {admin && <div className="mb-2"><BulkBar /></div>}
           <ul className="space-y-2">
             {list.map((e) => {
               const k = KIND[e.kind];
               return (
                 <li key={e.id} className="flex flex-wrap items-center gap-3 rounded-[12px] border border-neutral-200 p-3">
+                  {admin && <BulkCheck id={e.id} label={e.title} />}
                   <IconChip icon={k.icon} hue={k.hue} />
                   <span className="min-w-0 flex-1">
                     <b className="block text-neutral-900">{e.title}</b>
@@ -52,6 +56,7 @@ export default async function CalendarPage() {
               );
             })}
           </ul>
+          </BulkProvider>
         )}
       </Panel>
     </main>
