@@ -21,7 +21,7 @@ export function toBanglaDate(y: number, m: number, d: number): BanglaDate {
   let days = Math.round((Date.UTC(y, m - 1, d) - start) / 86400000);
   const lengths = [31, 31, 31, 31, 31, 31, 30, 30, 30, 30, isLeap(startYear + 1) ? 30 : 29, 30];
   let month = 0;
-  while (days >= lengths[month]) days -= lengths[month++];
+  while (month < 11 && days >= (lengths[month] ?? 31)) days -= lengths[month++] ?? 31;
   return { day: days + 1, month, year: startYear - 593 };
 }
 

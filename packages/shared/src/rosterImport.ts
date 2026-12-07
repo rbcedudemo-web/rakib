@@ -39,7 +39,7 @@ export function parseRoster(sheet: unknown[][]): RosterParse {
   const headerAt = rows.findIndex((r) => r.some((c) => /শ্রেণি|শ্রেণী|class/i.test(c)) && r.some((c) => /রোল|roll/i.test(c)));
   if (headerAt < 0) return { rows: [], problems: [], missing: ["class", "section", "roll", "name"] };
   const cols: { col: Col; i: number }[] = [];
-  rows[headerAt].forEach((h, i) => {
+  (rows[headerAt] ?? []).forEach((h, i) => {
     const hit = HEADERS.find(([, re]) => re.test(h));
     if (hit && (hit[0] === "phone" || !cols.some((c) => c.col === hit[0]))) cols.push({ col: hit[0], i });
   });
