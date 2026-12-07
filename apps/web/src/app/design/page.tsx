@@ -51,7 +51,7 @@ export default async function DesignPage() {
         </div>
       </Section>
 
-      <Section title="লেখা · Typography (Hind Siliguri)">
+      <Section title="লেখা · Typography (Noto Sans Bengali)">
         <div className="space-y-3">
           <p className="text-4xl font-bold">শিরোনাম ৪৮ · Heading</p>
           <p className="text-2xl font-semibold">উপশিরোনাম · Subheading</p>

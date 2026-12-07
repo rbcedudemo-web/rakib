@@ -48,9 +48,9 @@ export const colors = {
 } as const;
 
 export const fonts = {
-  /** Hind Siliguri covers both Bangla and Latin script, so one family is used everywhere. */
-  body: "Hind Siliguri",
-  fallback: ["Noto Sans Bengali", "system-ui", "sans-serif"],
+  /** Noto Sans Bengali (Rakib's choice, 7 Dec) covers Bangla and Latin script, so one family is used everywhere. */
+  body: "Noto Sans Bengali",
+  fallback: ["system-ui", "sans-serif"],
 } as const;
 
 export const radii = { sm: 6, md: 10, lg: 16, full: 9999 } as const;
