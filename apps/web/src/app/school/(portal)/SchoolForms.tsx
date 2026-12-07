@@ -27,7 +27,7 @@ export function DeleteHomework({ id }: { id: string }) {
       <span className="text-sm text-accent-700">{t("school.hw.deleteSure")}</span>
       <Button type="button" variant="danger" disabled={pending} onClick={() => start(async () => {
         const r = await deleteHomework(id);
-        if (r.ok) router.push("/school");
+        if (r.ok) router.push("/school/homework");
       })}>{t("school.hw.delete")}</Button>
       <Button type="button" variant="ghost" onClick={() => setSure(false)}>{t("school.cancel")}</Button>
     </span>

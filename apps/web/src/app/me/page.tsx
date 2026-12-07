@@ -3,7 +3,11 @@ import { boardExamFor, toBanglaDigits, type ClassLevel, type Group, type Message
 import { requireRole } from "@/lib/auth/guards";
 import { getT } from "@/lib/i18n-server";
 import { createClient } from "@/lib/supabase/server";
+import { BookOpen, IdCard, Lock } from "lucide-react";
 import { Badge, Card } from "@/components/ui";
+import { DateStrip } from "@/components/shell/DateStrip";
+import { IconChip } from "@/components/shell/Tiles";
+import { SHELL_ICONS, type ShellIconName } from "@/components/shell/icons";
 import { cn } from "@/lib/cn";
 
 export const metadata = { title: "Home" };
@@ -61,47 +65,37 @@ export default async function StudentHome() {
     timeZone: "Asia/Dhaka", weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit",
   });
 
-  return (
-    <main className="page py-8">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h1 className="text-2xl font-bold text-neutral-900 sm:text-3xl">
-            {t("student.greeting", { name: profile.full_name ?? "" })}
-          </h1>
-          <p className="mt-1 text-neutral-600">
-            {t("class.label")} {num(profile.class_id!)} · {t(`version.${profile.version!}`)}
-            {profile.group_code && <> · {t(`group.${profile.group_code}`)}</>}
-          </p>
-        </div>
-        {profile.student_code && (
-          <Badge tone="gray">
-            {t("student.id")}: {profile.student_code}
-          </Badge>
-        )}
-      </div>
+  const hues = ["green", "blue", "amber", "violet", "rose"] as const;
+  const tile = "flex items-center gap-4 rounded-[16px] border bg-white p-4 transition-colors";
 
-      <section className="mt-6 grid gap-3 sm:grid-cols-2" aria-label={t("home.cards")}>
+  return (
+    <main className="page space-y-5 py-6 sm:py-8">
+      <section className="overflow-hidden rounded-[18px] bg-gradient-to-br from-primary-700 to-[#053d2e] p-5 text-white sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="text-2xl font-bold sm:text-3xl">{t("student.greeting", { name: profile.full_name ?? "" })}</h1>
+            <p className="mt-1 text-primary-100">
+              {t("class.label")} {num(profile.class_id!)} · {t(`version.${profile.version!}`)}
+              {profile.group_code && <> · {t(`group.${profile.group_code}`)}</>}
+            </p>
+          </div>
+          {profile.student_code && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-sm font-semibold">
+              <IdCard aria-hidden="true" className="h-4 w-4" />{t("student.id")}: {profile.student_code}
+            </span>
+          )}
+        </div>
+        <div className="mt-4 rounded-xl bg-white px-3 py-2"><DateStrip locale={locale} /></div>
+      </section>
+
+      <section className="grid gap-3 sm:grid-cols-2" aria-label={t("home.cards")}>
         {liveButtons.map(({ service, label }) => {
           const member = isMember(service);
           const next = nextOf(service);
           return (
-            <Link
-              key={service}
-              href={member ? (service === "live" ? "/live" : "/live/prep") : "/me/subscription"}
-              className={cn(
-                "flex items-center gap-4 rounded-card border p-4 transition-colors",
-                member ? "border-accent-100 bg-white hover:border-accent-500" : "border-neutral-200 bg-neutral-100",
-              )}
-            >
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-xl",
-                  member ? "bg-accent-600 text-white" : "bg-neutral-200 text-neutral-500",
-                )}
-              >
-                {member ? "●" : "🔒"}
-              </span>
+            <Link key={service} href={member ? (service === "live" ? "/live" : "/live/prep") : "/me/subscription"}
+              className={cn(tile, member ? "border-accent-100 hover:border-accent-500" : "border-neutral-200 bg-neutral-50")}>
+              {member ? <IconChip icon={service === "live" ? "live" : "exams"} hue="rose" size="lg" /> : <LockChip />}
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold text-neutral-900">{t(label)}</span>
                 <span className="block truncate text-sm text-neutral-600">
@@ -112,11 +106,9 @@ export default async function StudentHome() {
             </Link>
           );
         })}
-      </section>
-      {/* আমার দূরশিক্ষণ and আমার স্কুল always sit side by side (Rakib, 5 Dec). */}
-      <section className="mt-3 grid gap-3 sm:grid-cols-2" aria-label={t("home.cards")}>
-        <a href="#subjects" className="flex items-center gap-4 rounded-card border border-primary-100 bg-white p-4 transition-colors hover:border-primary-500">
-          <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary-600 text-xl text-white">📚</span>
+        {/* আমার দূরশিক্ষণ and আমার স্কুল always sit side by side (Rakib, 5 Dec). */}
+        <a href="#subjects" className={cn(tile, "border-primary-100 hover:border-primary-500")}>
+          <IconChip icon="subjects" hue="green" size="lg" />
           <span className="min-w-0 flex-1">
             <span className="block font-semibold text-neutral-900">{t("home.rbcSubjects")}</span>
             <span className="block text-sm text-neutral-600">
@@ -128,8 +120,8 @@ export default async function StudentHome() {
           {subjectsOpen ? <Badge tone="green">{t("home.open")}</Badge> : <Badge tone="gray">{t("home.freeVideos")}</Badge>}
         </a>
         <Link href={schoolOnLms ? "/me/school" : "/me/settings#school"}
-          className={schoolOnLms ? "flex items-center gap-4 rounded-card border border-primary-100 bg-white p-4 transition-colors hover:border-primary-500" : "flex items-center gap-4 rounded-card border border-neutral-200 bg-neutral-100 p-4"}>
-          <span aria-hidden="true" className={schoolOnLms ? "flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary-600 text-xl text-white" : "flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-neutral-200 text-xl text-neutral-500"}>🏫</span>
+          className={cn(tile, schoolOnLms ? "border-primary-100 hover:border-primary-500" : "border-neutral-200 bg-neutral-50")}>
+          {schoolOnLms ? <IconChip icon="schools" hue="blue" size="lg" /> : <IconChip icon="schools" hue="amber" size="lg" />}
           <span className="min-w-0 flex-1">
             <span className="block font-semibold text-neutral-900">{t("home.lms")}</span>
             <span className="block truncate text-sm text-neutral-600">{profile.school_name || t("home.lmsNoSchool")}</span>
@@ -140,48 +132,67 @@ export default async function StudentHome() {
         </Link>
       </section>
 
+      <nav aria-label={t("home.quick")} className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {([
+          { href: "/reports", icon: "results", label: t("home.quick.results") },
+          { href: "/live", icon: "live", label: t("home.quick.live") },
+          { href: "/me/subscription", icon: "ai", label: t("home.quick.package") },
+          { href: "/me/settings", icon: "settings", label: t("home.quick.settings") },
+        ] as const).map((q) => (
+          <Link key={q.href} href={q.href} className="flex min-h-12 items-center gap-2 rounded-xl border border-neutral-200 bg-white px-3 text-sm font-semibold text-neutral-800 hover:border-primary-600">
+            <QuickIcon name={q.icon} />{q.label}
+          </Link>
+        ))}
+      </nav>
+
       {!subjectsOpen && (
-        <Card className="mt-4 flex flex-wrap items-center justify-between gap-3 border border-highlight-500/40 bg-highlight-100/60">
+        <Card className="flex flex-wrap items-center justify-between gap-3 border border-highlight-500/40 bg-highlight-100/60">
           <p className="text-sm text-[#5c3f00]">{t("home.packageNote", { price: num(Number((pk as { subjects_price?: number } | null)?.subjects_price ?? 200)) })}</p>
           <Link href="/me/subscription" className="rounded-[10px] bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700">{t("home.getPackage")}</Link>
         </Card>
       )}
 
-      <h2 id="subjects" className="mb-3 mt-8 scroll-mt-24 text-xl font-bold text-neutral-900">{t("home.rbcSubjects")}</h2>
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {(subjects ?? []).map((s) => {
+      <h2 id="subjects" className="flex scroll-mt-24 items-center gap-2 pt-2 text-xl font-bold text-neutral-900">
+        <BookOpen aria-hidden="true" className="h-5 w-5 text-primary-700" />{t("home.rbcSubjects")}
+      </h2>
+      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {(subjects ?? []).map((s, i) => {
           const ids = lessonsBySubject.get(s.id) ?? [];
           const done = ids.filter((id) => completed.has(id)).length;
           const pct = ids.length ? Math.round((done / ids.length) * 100) : 0;
           const body = (
-            <Card className={cn("h-full", ids.length ? "transition-shadow hover:shadow-md" : "opacity-80")}>
-              <div className="flex items-start justify-between gap-2">
-                <h3 className="text-lg font-semibold text-neutral-900">{locale === "bn" ? s.name_bn : s.name_en}</h3>
-                {s.group_code && <Badge tone="green">{t(`group.${s.group_code as Group}`)}</Badge>}
+            <div className={cn("flex h-full items-start gap-3 rounded-[16px] border border-neutral-200 bg-white p-4", ids.length ? "transition-colors hover:border-primary-600" : "opacity-80")}>
+              <IconChip icon="bank" hue={hues[i % hues.length]} />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-start justify-between gap-2">
+                  <h3 className="font-semibold text-neutral-900">{locale === "bn" ? s.name_bn : s.name_en}</h3>
+                  {s.group_code && <Badge tone="green">{t(`group.${s.group_code as Group}`)}</Badge>}
+                </div>
+                {ids.length ? (
+                  <>
+                    <p className="mt-0.5 text-sm text-neutral-600">{t("student.lessons", { n: num(ids.length) })} · {num(pct)}%</p>
+                    <div className="mt-2 h-1.5 rounded-full bg-neutral-100" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+                      <div className="h-1.5 rounded-full bg-primary-500" style={{ width: `${pct}%` }} />
+                    </div>
+                  </>
+                ) : (
+                  <p className="mt-1"><Badge tone="amber">{t("common.comingSoon")}</Badge></p>
+                )}
               </div>
-              {ids.length ? (
-                <>
-                  <p className="mt-1 text-sm text-neutral-600">{t("student.lessons", { n: num(ids.length) })}</p>
-                  <div className="mt-3 h-2 rounded-full bg-neutral-100" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-                    <div className="h-2 rounded-full bg-primary-500" style={{ width: `${pct}%` }} />
-                  </div>
-                </>
-              ) : (
-                <p className="mt-2">
-                  <Badge tone="amber">{t("common.comingSoon")}</Badge>
-                </p>
-              )}
-            </Card>
+            </div>
           );
-          return ids.length ? (
-            <Link key={s.id} href={`/learn/${s.id}`}>
-              {body}
-            </Link>
-          ) : (
-            <div key={s.id}>{body}</div>
-          );
+          return ids.length ? <Link key={s.id} href={`/learn/${s.id}`}>{body}</Link> : <div key={s.id}>{body}</div>;
         })}
       </section>
     </main>
   );
+}
+
+function LockChip() {
+  return <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-neutral-200 text-neutral-500"><Lock aria-hidden="true" className="h-6 w-6" /></span>;
+}
+
+function QuickIcon({ name }: { name: ShellIconName }) {
+  const Icon = SHELL_ICONS[name];
+  return <Icon aria-hidden="true" className="h-5 w-5 shrink-0 text-primary-700" />;
 }

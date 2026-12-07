@@ -1,38 +1,42 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
-import type { MessageKey } from "@rupshi/shared";
 import { requireSchoolStaff } from "@/lib/auth/guards";
 import { getT } from "@/lib/i18n-server";
 import { createClient } from "@/lib/supabase/server";
+import { PortalShell, type ShellGroup } from "@/components/shell/PortalShell";
+import { ShellTop } from "@/components/shell/ShellTop";
 
-/** The school LMS portal: school admin and school teachers of one school. */
+/** The school LMS portal ("আমার স্কুল"): school admin and school teachers of one school. */
 export default async function SchoolLayout({ children }: { children: ReactNode }) {
   const { profile } = await requireSchoolStaff();
-  const { t } = await getT();
+  const { t, locale } = await getT();
   const supabase = await createClient();
-  const { data: school } = await supabase.from("schools").select("name").eq("id", profile.school_id!).maybeSingle<{ name: string }>();
+  const [{ data: school }, { data: ov }] = await Promise.all([
+    supabase.from("schools").select("name").eq("id", profile.school_id!).maybeSingle<{ name: string }>(),
+    supabase.rpc("school_overview"),
+  ]);
+  const toMark = Number((ov as { to_mark?: number } | null)?.to_mark ?? 0);
   const admin = profile.role === "school_admin";
-  const items: { key: MessageKey; href: string }[] = [
-    { key: "school.nav.dashboard", href: "/school" },
-    { key: "school.nav.bank", href: "/school/questions" },
-    { key: "school.nav.ai", href: "/school/ai" },
-    { key: "school.nav.students", href: "/school/students" },
-    ...(admin ? [{ key: "school.nav.teachers" as MessageKey, href: "/school/teachers" }, { key: "school.nav.sms" as MessageKey, href: "/school/sms" }] : []),
+  const groups: ShellGroup[] = [
+    { label: t("school.group.daily"), items: [
+      { href: "/school", label: t("school.nav.dashboard"), icon: "dashboard", exact: true },
+      { href: "/school/homework", label: t("school.nav.homework"), icon: "homework", badge: toMark },
+    ] },
+    { label: t("school.group.people"), items: [
+      { href: "/school/students", label: t("school.nav.students"), icon: "students" },
+      ...(admin ? [{ href: "/school/teachers", label: t("school.nav.teachers"), icon: "teachers" as const }] : []),
+    ] },
+    { label: t("school.group.study"), items: [
+      { href: "/school/questions", label: t("school.nav.bank"), icon: "bank" },
+    ] },
+    ...(admin ? [{ label: t("school.group.contact"), items: [{ href: "/school/sms", label: t("school.nav.sms"), icon: "sms" as const }] }] : []),
+    { label: t("school.group.ai"), items: [
+      { href: "/school/ai", label: t("school.nav.ai"), icon: "ai" },
+    ] },
   ];
   return (
-    <div className="page space-y-5 py-6">
-      <div>
-        <p className="text-sm font-semibold text-primary-700">{t(admin ? "role.school_admin" : "role.school_teacher")} · {profile.full_name}</p>
-        <p className="text-2xl font-bold text-neutral-900 sm:text-3xl">🏫 {school?.name ?? ""}</p>
-      </div>
-      <nav aria-label={t("school.nav.label")} className="flex gap-2 overflow-x-auto pb-1">
-        {items.map((i) => (
-          <Link key={i.href} href={i.href} className="inline-flex min-h-11 shrink-0 items-center rounded-[10px] bg-white px-4 text-sm font-semibold text-neutral-800 ring-1 ring-neutral-200 hover:ring-primary-600">
-            {t(i.key)}
-          </Link>
-        ))}
-      </nav>
+    <PortalShell storageKey="school" brand={{ title: t("home.lms"), subtitle: school?.name ?? "", icon: "schools" }} groups={groups}
+      top={<ShellTop title={school?.name ?? t("home.lms")} who={`${t(admin ? "role.school_admin" : "role.school_teacher")} · ${profile.full_name ?? ""}`} locale={locale} />}>
       {children}
-    </div>
+    </PortalShell>
   );
 }
