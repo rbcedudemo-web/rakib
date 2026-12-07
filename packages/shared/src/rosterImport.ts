@@ -3,12 +3,13 @@
  * one header row, then one student per row. Headers may be Bangla or English,
  * in any order; guardian mobile columns may repeat (up to 3).
  */
-export interface RosterRow { class: number; section: string; roll: number; name: string; code?: string; group?: string; phones: string[] }
+export interface RosterRow { class: number; section: string; roll: number; name: string; code?: string; group?: string; shift?: "morning" | "day"; phones: string[] }
 export interface RosterParse { rows: RosterRow[]; problems: { line: number; reason: "class" | "section" | "roll" | "name" }[]; missing: string[] }
 
-type Col = "class" | "section" | "roll" | "name" | "code" | "group" | "phone";
+type Col = "class" | "section" | "roll" | "name" | "code" | "group" | "phone" | "shift";
 const HEADERS: [Col, RegExp][] = [
   ["code", /স্কুল\s*আইডি|school\s*id|^id$|আইডি/i],
+  ["shift", /শিফট|শিফ্ট|shift/i],
   ["phone", /মোবাইল|ফোন|phone|mobile|অভিভাবক|guardian/i],
   ["class", /শ্রেণি|শ্রেণী|ক্লাস|^class/i],
   ["section", /শাখা|section/i],
@@ -21,6 +22,13 @@ const GROUPS: [string, RegExp][] = [
   ["commerce", /ব্যবসা|business|commerce/i],
   ["arts", /মানবিক|humanities|arts/i],
 ];
+
+/** "শিফট" column: প্রভাতি / প্রভাতী / সকাল / morning, দিবা / দুপুর / day. */
+export function shiftFromText(v: string): "morning" | "day" | undefined {
+  if (/প্রভাত|সকাল|morning/i.test(v)) return "morning";
+  if (/দিবা|দুপুর|^day|day\s*shift/i.test(v.trim())) return "day";
+  return undefined;
+}
 
 const cell = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const toAscii = (s: string) => s.replace(/[০-৯]/g, (d) => String("০১২৩৪৫৬৭৮৯".indexOf(d)));
@@ -61,8 +69,9 @@ export function parseRoster(sheet: unknown[][]): RosterParse {
     if (!name) return void problems.push({ line, reason: "name" });
     const g = cols.some((c) => c.col === "group") ? GROUPS.find(([, re]) => re.test(at(r, "group")))?.[0] : undefined;
     const code = cols.some((c) => c.col === "code") ? at(r, "code") : "";
+    const shift = cols.some((c) => c.col === "shift") ? shiftFromText(at(r, "shift")) : undefined;
     const phones = cols.filter((c) => c.col === "phone").map((c) => toAscii(r[c.i] ?? "").trim()).filter(Boolean).slice(0, 3);
-    out.push({ class: klass, section, roll, name, ...(code ? { code } : {}), ...(g ? { group: g } : {}), phones });
+    out.push({ class: klass, section, roll, name, ...(code ? { code } : {}), ...(g ? { group: g } : {}), ...(shift ? { shift } : {}), phones });
   });
   return { rows: out, problems, missing: [] };
 }

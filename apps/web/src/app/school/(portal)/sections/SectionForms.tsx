@@ -5,14 +5,14 @@ import { useRouter } from "next/navigation";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { toBanglaDigits, type MessageKey } from "@rupshi/shared";
 import { useT } from "@/lib/i18n-client";
-import { deleteSchoolSection, saveSchoolSection, saveSchoolYear } from "@/lib/school/foundation-actions";
+import { deleteSchoolSection, saveSchoolSection, saveSchoolYear, setSectionShift } from "@/lib/school/foundation-actions";
 import { Button } from "@/components/ui";
 
 const input = "h-11 w-full rounded-[10px] border border-neutral-300 bg-white px-3 text-base focus:border-primary-500";
 const CLASSES = [6, 7, 8, 9, 10, 11, 12];
 const GROUPS = ["science", "commerce", "arts"] as const;
 
-export interface SectionRow { id: string; class_id: number; name: string; group_code: string | null; class_teacher_id: string | null; class_teacher: string | null; roster: number; matched: number }
+export interface SectionRow { id: string; class_id: number; name: string; group_code: string | null; shift?: string | null; class_teacher_id: string | null; class_teacher: string | null; roster: number; matched: number }
 export interface Teacher { id: string; name: string | null }
 
 export function YearForm({ hasYear }: { hasYear: boolean }) {
@@ -91,6 +91,13 @@ export function SectionActions({ row, teachers }: { row: SectionRow; teachers: T
   if (edit) return <div className="col-span-full rounded-[10px] bg-neutral-50 p-3"><SectionForm initial={row} teachers={teachers} onDone={() => setEdit(false)} /></div>;
   return (
     <span className="flex items-center gap-1">
+      <select value={row.shift ?? ""} disabled={pending} aria-label={t("school.shift")} title={t("school.shift")}
+        onChange={(e) => { const v = e.target.value; setErr(null); start(async () => { const r = await setSectionShift(row.id, v || null); if (!r.ok) setErr(r.error); else router.refresh(); }); }}
+        className="h-9 rounded-lg border border-neutral-300 bg-white px-2 text-sm">
+        <option value="">{t("school.shift.none")}</option>
+        <option value="morning">{t("school.shift.morning")}</option>
+        <option value="day">{t("school.shift.day")}</option>
+      </select>
       <button type="button" onClick={() => setEdit(true)} aria-label={t("school.edit")} title={t("school.edit")} className="flex h-9 w-9 items-center justify-center rounded-lg text-neutral-600 hover:bg-neutral-100"><Pencil className="h-4 w-4" /></button>
       <button type="button" disabled={pending} aria-label={t("school.delete")} title={t("school.delete")} className="flex h-9 w-9 items-center justify-center rounded-lg text-accent-700 hover:bg-accent-50"
         onClick={() => start(async () => { const r = await deleteSchoolSection(row.id); if (!r.ok) setErr(r.error); else router.refresh(); })}><Trash2 className="h-4 w-4" /></button>

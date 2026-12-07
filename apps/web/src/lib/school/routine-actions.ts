@@ -10,7 +10,7 @@ export type RoutineResult<T = undefined> = { ok: true; data?: T } | { ok: false;
 const KNOWN = new Set<string>([
   "school.error.notYours", "school.error.noYear", "school.error.teacher", "school.error.periods",
   "school.error.weekday", "school.error.period", "school.error.substDate", "school.error.substDay",
-  "school.error.attendanceWho", "school.error.attendanceDate", "school.error.group",
+  "school.error.attendanceWho", "school.error.attendanceDate", "school.error.group", "school.error.shift",
 ]);
 function fail(error: { hint?: string | null } | null): { ok: false; error: MessageKey } {
   const hint = error?.hint ?? "";
@@ -20,17 +20,21 @@ function fail(error: { hint?: string | null } | null): { ok: false; error: Messa
 const id = (v: string | null | undefined) => (v && isUuid(v) ? v : null);
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-export async function seedPeriods(): Promise<RoutineResult> {
-  const { error } = await (await createClient()).rpc("seed_school_periods");
+/** A shift's own periods: "morning" (প্রভাতি), "day" (দিবা), or null for the shared set. */
+export type Shift = "morning" | "day";
+const shiftOf = (v: unknown): Shift | null => (v === "morning" || v === "day" ? v : null);
+
+export async function seedPeriods(shift: Shift | null = null): Promise<RoutineResult> {
+  const { error } = await (await createClient()).rpc("seed_school_periods", { p_shift: shiftOf(shift) });
   if (error) return fail(error);
   revalidatePath("/school", "layout");
   return { ok: true };
 }
 
 export interface PeriodInput { number: number; starts_at: string; ends_at: string; is_break: boolean; name?: string | null }
-export async function savePeriods(rows: PeriodInput[]): Promise<RoutineResult> {
+export async function savePeriods(rows: PeriodInput[], shift: Shift | null = null): Promise<RoutineResult> {
   if (!rows.length || rows.length > 12) return { ok: false, error: "school.error.periods" };
-  const { error } = await (await createClient()).rpc("save_school_periods", { p_rows: rows });
+  const { error } = await (await createClient()).rpc("save_school_periods", { p_rows: rows, p_shift: shiftOf(shift) });
   if (error) return fail(error);
   revalidatePath("/school", "layout");
   return { ok: true };
