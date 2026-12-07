@@ -10,10 +10,12 @@ export default async function SchoolLayout({ children }: { children: ReactNode }
   const { profile } = await requireSchoolStaff();
   const { t, locale } = await getT();
   const supabase = await createClient();
-  const [{ data: school }, { data: ov }] = await Promise.all([
+  const [{ data: school }, { data: ov }, { data: setup }] = await Promise.all([
     supabase.from("schools").select("name").eq("id", profile.school_id!).maybeSingle<{ name: string }>(),
     supabase.rpc("school_overview"),
+    supabase.rpc("school_setup"),
   ]);
+  const joinWaiting = Number((setup as { pending?: number } | null)?.pending ?? 0);
   const toMark = Number((ov as { to_mark?: number } | null)?.to_mark ?? 0);
   const admin = profile.role === "school_admin";
   const groups: ShellGroup[] = [
@@ -22,13 +24,16 @@ export default async function SchoolLayout({ children }: { children: ReactNode }
       { href: "/school/homework", label: t("school.nav.homework"), icon: "homework", badge: toMark },
     ] },
     { label: t("school.group.people"), items: [
-      { href: "/school/students", label: t("school.nav.students"), icon: "students" },
+      { href: "/school/students", label: t("school.nav.students"), icon: "students", badge: joinWaiting },
       ...(admin ? [{ href: "/school/teachers", label: t("school.nav.teachers"), icon: "teachers" as const }] : []),
     ] },
     { label: t("school.group.study"), items: [
       { href: "/school/questions", label: t("school.nav.bank"), icon: "bank" },
     ] },
     ...(admin ? [{ label: t("school.group.contact"), items: [{ href: "/school/sms", label: t("school.nav.sms"), icon: "sms" as const }] }] : []),
+    { label: t("school.group.admin"), items: [
+      { href: "/school/sections", label: t("school.nav.sections"), icon: "sections" },
+    ] },
     { label: t("school.group.ai"), items: [
       { href: "/school/ai", label: t("school.nav.ai"), icon: "ai" },
     ] },

@@ -35,6 +35,8 @@ export interface Profile {
   avatar_url: string | null;
   school_name?: string | null;
   school_id?: string | null;
+  requested_school_id?: string | null;
+  roster_id?: string | null;
   is_active: boolean;
   enrolled_at: string | null;
 }

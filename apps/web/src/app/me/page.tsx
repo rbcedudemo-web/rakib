@@ -44,6 +44,7 @@ export default async function StudentHome() {
     supabase.rpc("my_homework"),
   ]);
   const schoolOnLms = !!(school as { registered?: boolean } | null)?.registered;
+  const schoolWaiting = schoolOnLms && (school as { status?: string } | null)?.status !== "approved";
   const homeworkTodo = ((homework ?? []) as { open: boolean; submitted_at: string | null }[]).filter((h) => h.open && !h.submitted_at).length;
 
   const lessonsBySubject = new Map<string, string[]>();
@@ -127,7 +128,7 @@ export default async function StudentHome() {
             <span className="block truncate text-sm text-neutral-600">{profile.school_name || t("home.lmsNoSchool")}</span>
           </span>
           {schoolOnLms
-            ? (homeworkTodo > 0 ? <Badge tone="amber">{t("school.my.todoN", { n: num(homeworkTodo) })}</Badge> : <Badge tone="green">{t("home.open")}</Badge>)
+            ? (schoolWaiting ? <Badge tone="amber">{t("school.join.badge")}</Badge> : homeworkTodo > 0 ? <Badge tone="amber">{t("school.my.todoN", { n: num(homeworkTodo) })}</Badge> : <Badge tone="green">{t("home.open")}</Badge>)
             : <Badge tone="amber">{t("home.lmsUnregistered")}</Badge>}
         </Link>
       </section>

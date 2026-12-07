@@ -67,6 +67,11 @@ select public.enroll_student('তানিয়া', 9::smallint, 'bangla', 'sc
 select public.set_my_school((select v from ids where k = 'a'));
 select pg_temp.check((select (public.my_school() ->> 'registered')::boolean and public.my_school() ->> 'name' = 'ডেমো স্কুল'), 'a student picks a school from the list');
 select pg_temp.refused($$update public.profiles set school_id = (select v from ids where k = 'b') where id = auth.uid()$$, 'a student cannot change the school by editing the row');
+select pg_temp.check((select public.my_school() ->> 'status' = 'pending'), 'picking a school on the LMS waits for the school to approve');
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000c2');
+select public.decide_school_join('00000000-0000-0000-0000-0000000000c4', true);
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000c4');
+select pg_temp.check((select public.my_school() ->> 'status' = 'approved'), 'the school approved the student');
 select pg_temp.act_as('00000000-0000-0000-0000-0000000000c5');
 select public.enroll_student('রাফি', 9::smallint, 'bangla', 'science');
 select public.set_my_school(null, 'আমার গ্রামের স্কুল');

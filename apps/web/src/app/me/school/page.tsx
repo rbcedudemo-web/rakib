@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { optionLetter, toBanglaDigits } from "@rupshi/shared";
+import { SchoolJoin, type MySchool } from "@/components/school/SchoolJoin";
 import { requireRole } from "@/lib/auth/guards";
 import { getT } from "@/lib/i18n-server";
 import { createClient } from "@/lib/supabase/server";
@@ -18,7 +19,7 @@ export default async function MySchoolPage() {
   const when = new Intl.DateTimeFormat(locale === "bn" ? "bn-BD" : "en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Dhaka" });
   const supabase = await createClient();
   const [{ data: school }, { data: hw }] = await Promise.all([supabase.rpc("my_school"), supabase.rpc("my_homework")]);
-  const s = (school ?? {}) as { name: string | null; registered: boolean };
+  const s = (school ?? {}) as MySchool;
   const list = (hw ?? []) as MyHomework[];
   const paths = list.flatMap((h) => (h.items ?? []).flatMap((i) => i.image_paths));
   const { data: signed } = paths.length ? await supabase.storage.from("answer-sheets").createSignedUrls(paths, 3600) : { data: [] };
@@ -81,8 +82,11 @@ export default async function MySchoolPage() {
           <Link href="/me/settings#school" className="text-sm font-semibold text-primary-700 hover:underline">{t("school.my.change")}</Link>
         </div>
       </div>
+      <SchoolJoin school={s} />
       {!s.registered ? (
         <Card className="text-neutral-700">{t("report.school.later")}</Card>
+      ) : s.status !== "approved" ? (
+        <Card className="text-neutral-700">{t("school.join.homeworkAfter")}</Card>
       ) : list.length === 0 ? (
         <Card className="text-neutral-600">{t("school.my.empty")}</Card>
       ) : (

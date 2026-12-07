@@ -67,6 +67,9 @@ insert into ids values ('rbc_cq', (select id from public.questions where prompt 
 select pg_temp.act_as('00000000-0000-0000-0000-0000000000d4');
 select public.enroll_student('সুমি', 9::smallint, 'bangla', 'science');
 select public.set_my_school((select v from ids where k = 'a'));
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000d2');
+select public.decide_school_join('00000000-0000-0000-0000-0000000000d4', true);
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000d4');
 
 -- own question bank
 select pg_temp.act_as('00000000-0000-0000-0000-0000000000d3');
