@@ -21,6 +21,8 @@ export default async function SchoolLayout({ children }: { children: ReactNode }
   const groups: ShellGroup[] = [
     { label: t("school.group.daily"), items: [
       { href: "/school", label: t("school.nav.dashboard"), icon: "dashboard", exact: true },
+      { href: "/school/routine", label: t("school.nav.routine"), icon: "routine" },
+      { href: "/school/attendance", label: t("school.nav.attendance"), icon: "attendance" },
       { href: "/school/homework", label: t("school.nav.homework"), icon: "homework", badge: toMark },
     ] },
     { label: t("school.group.people"), items: [

@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { optionLetter, toBanglaDigits } from "@rupshi/shared";
+import { dhakaDay, optionLetter, toBanglaDigits } from "@rupshi/shared";
 import { SchoolJoin, type MySchool } from "@/components/school/SchoolJoin";
+import { MySchoolRoutine, type MyRoutine } from "@/components/school/MySchoolRoutine";
 import { requireRole } from "@/lib/auth/guards";
 import { getT } from "@/lib/i18n-server";
 import { createClient } from "@/lib/supabase/server";
@@ -18,7 +19,10 @@ export default async function MySchoolPage() {
   const num = (n: number | string) => (locale === "bn" ? toBanglaDigits(n) : String(n));
   const when = new Intl.DateTimeFormat(locale === "bn" ? "bn-BD" : "en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Dhaka" });
   const supabase = await createClient();
-  const [{ data: school }, { data: hw }] = await Promise.all([supabase.rpc("my_school"), supabase.rpc("my_homework")]);
+  const [{ data: school }, { data: hw }, { data: routine }] = await Promise.all([
+    supabase.rpc("my_school"), supabase.rpc("my_homework"), supabase.rpc("my_school_routine"),
+  ]);
+  const mine = (routine ?? {}) as MyRoutine;
   const s = (school ?? {}) as MySchool;
   const list = (hw ?? []) as MyHomework[];
   const paths = list.flatMap((h) => (h.items ?? []).flatMap((i) => i.image_paths));
@@ -87,9 +91,13 @@ export default async function MySchoolPage() {
         <Card className="text-neutral-700">{t("report.school.later")}</Card>
       ) : s.status !== "approved" ? (
         <Card className="text-neutral-700">{t("school.join.homeworkAfter")}</Card>
-      ) : list.length === 0 ? (
-        <Card className="text-neutral-600">{t("school.my.empty")}</Card>
       ) : (
+        <>
+          <MySchoolRoutine r={mine} t={t} locale={locale} todayWeekday={dhakaDay().weekday} />
+          <h2 className="pt-1 text-lg font-bold text-neutral-900">{t("school.hw.title.list")}</h2>
+          {list.length === 0 ? (
+            <Card className="text-neutral-600">{t("school.my.empty")}</Card>
+          ) : (
         <ul className="space-y-3">
           {list.map((h) => (
             <li key={h.id}>
@@ -133,6 +141,8 @@ export default async function MySchoolPage() {
             </li>
           ))}
         </ul>
+          )}
+        </>
       )}
     </main>
   );
