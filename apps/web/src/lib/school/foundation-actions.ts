@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 export type FoundationResult<T = undefined> = { ok: true; data?: T } | { ok: false; error: MessageKey };
 
 const KNOWN = new Set<string>([
-  "school.error.notYours", "school.error.notFound", "school.error.year", "school.error.noYear", "school.error.class",
+  "school.error.notYours", "school.error.notFound", "school.error.shift", "school.error.year", "school.error.noYear", "school.error.class",
   "school.error.section", "school.error.group", "school.error.teacher", "school.error.sectionExists",
   "school.error.sectionHasStudents", "school.error.rosterSize", "school.error.code", "school.error.codeTaken",
   "school.join.err.noSchool", "school.join.err.code", "school.join.err.class", "school.join.err.taken",
@@ -49,6 +49,15 @@ export async function saveSchoolSection(input: { id?: string | null; classId: nu
   return { ok: true };
 }
 
+/** A section's shift: "morning" (প্রভাতি), "day" (দিবা) or none. Its routine moves to that shift's period times. */
+export async function setSectionShift(sectionId: string, shift: string | null): Promise<FoundationResult> {
+  if (!isUuid(sectionId)) return { ok: false, error: "school.error.notYours" };
+  const { error } = await (await createClient()).rpc("set_section_shift", { p_section: sectionId, p_shift: shift === "morning" || shift === "day" ? shift : null });
+  if (error) return fail(error);
+  revalidatePath("/school", "layout");
+  return { ok: true };
+}
+
 export async function deleteSchoolSection(sectionId: string): Promise<FoundationResult> {
   if (!isUuid(sectionId)) return { ok: false, error: "school.error.notYours" };
   const { error } = await (await createClient()).rpc("delete_school_section", { p_id: sectionId });
@@ -58,7 +67,7 @@ export async function deleteSchoolSection(sectionId: string): Promise<Foundation
 }
 
 // ------------------------------------------------------------- roster ----
-export interface RosterInputRow { class: number; section: string; roll: number; name: string; code?: string; group?: string; phones: string[] }
+export interface RosterInputRow { class: number; section: string; roll: number; name: string; code?: string; group?: string; shift?: string; phones: string[] }
 export interface RosterImportResult { added: number; updated: number; sections_added: number; errors: { row: number; error: MessageKey }[] }
 
 /** Rows from the Excel sheet (already read in the browser). Phone numbers are checked here too. */
@@ -70,8 +79,16 @@ export async function importRoster(rows: RosterInputRow[]): Promise<FoundationRe
     // a number that is not a Bangladesh mobile is sent as typed, so the database lists that row as an error
     phones: (r.phones ?? []).map((p) => String(p).trim()).filter(Boolean).map((p) => normalizeBdPhone(p) ?? p),
   }));
-  const { data, error } = await (await createClient()).rpc("import_school_roster", { p_rows: clean });
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("import_school_roster", { p_rows: clean });
   if (error) return fail(error);
+  // the "শিফট" column: one line per section is enough
+  const shifts = new Map<string, { class: number; section: string; shift: string }>();
+  for (const r of rows) if (r.shift === "morning" || r.shift === "day") shifts.set(`${Number(r.class)}|${String(r.section).trim().toLowerCase()}`, { class: Number(r.class), section: String(r.section).trim(), shift: r.shift });
+  if (shifts.size) {
+    const { error: e2 } = await supabase.rpc("set_section_shifts", { p_rows: [...shifts.values()].slice(0, 200) });
+    if (e2) console.error("school roster shifts failed", e2);
+  }
   revalidatePath("/school", "layout");
   return { ok: true, data: data as RosterImportResult };
 }

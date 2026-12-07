@@ -242,5 +242,42 @@ select pg_temp.refused($$select public.school_bulk_delete('roster', array[gen_ra
 select pg_temp.act_as('00000000-0000-0000-0000-0000000000d5');
 select pg_temp.refused($$select public.clear_routine_week((select v from ids where k = 's9'))$$, 'a teacher cannot empty the routine');
 
+-- ------------------------------------------------ two shifts, own period times ----
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000d2');
+select public.set_section_shift((select v from ids where k = 's9'), 'morning');
+select pg_temp.check((select public.section_period_shift((select v from ids where k = 's9')) is null),
+  'a morning section keeps the shared periods until the morning periods are made');
+select pg_temp.check((select public.seed_school_periods('morning') = 7), 'the usual morning periods are put in');
+select pg_temp.check((select (w -> 'periods' -> 0 ->> 'starts_at') = '07:30:00' and jsonb_array_length(w -> 'periods') = 7
+  from public.school_routine_week((select v from ids where k = 's9')) w), 'the morning section shows the morning times');
+reset role;
+select pg_temp.check((select count(*) = 1 and bool_and(p.shift = 'morning') from public.school_routine r join public.school_periods p on p.id = r.period_id
+  where r.section_id = (select v from ids where k = 's9')), 'the morning section''s routine moved onto the morning periods');
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000d2');
+select pg_temp.check((select (w -> 'periods' -> 0 ->> 'starts_at') = '10:00:00' and jsonb_array_length(w -> 'periods') = 8
+  from public.school_routine_week((select v from ids where k = 's6')) w), 'a section without a shift keeps the shared times');
+select pg_temp.check((select public.school_setup() -> 'period_shifts' = '["morning"]'::jsonb), 'the setup tells which shifts have their own times');
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000d6');
+select pg_temp.check((select (public.my_school_routine() -> 'periods' -> 0 ->> 'starts_at') = '07:30:00'), 'the student sees the morning times');
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000d2');
+select pg_temp.check((select public.set_section_shifts(jsonb_build_array(
+  jsonb_build_object('class', 9, 'section', 'বালক', 'shift', 'day'),
+  jsonb_build_object('class', 8, 'section', 'নেই', 'shift', 'day'))) = 1), 'the student file sets the shift of the sections it names');
+reset role;
+select pg_temp.check((select count(*) = 1 and bool_and(p.shift is null) from public.school_routine r join public.school_periods p on p.id = r.period_id
+  where r.section_id = (select v from ids where k = 's9')), 'a day section with no day times goes back to the shared periods, routine and all');
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000d2');
+select pg_temp.check((select public.seed_school_periods('day') = 7), 'the usual day periods are put in');
+select pg_temp.check((select public.section_period_shift((select v from ids where k = 's9')) = 'day'), 'the day section uses the day periods');
+select public.save_school_periods(jsonb_build_array(jsonb_build_object('number', 1, 'starts_at', '12:00', 'ends_at', '12:40')), 'day');
+reset role;
+select pg_temp.check((select count(*) filter (where shift = 'morning') = 7 and count(*) filter (where shift = 'day') = 1 from public.school_periods),
+  'saving the day times leaves the morning times alone');
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000d2');
+select pg_temp.refused($$select public.set_section_shift((select v from ids where k = 's9'), 'night')$$, 'an unknown shift is refused');
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000d5');
+select pg_temp.refused($$select public.set_section_shift((select v from ids where k = 's9'), 'morning')$$, 'a teacher cannot change a section''s shift');
+select pg_temp.refused($$select public.seed_school_periods('morning')$$, 'a teacher cannot change the morning times');
+
 \echo 'school mixed section tests PASSED'
 rollback;

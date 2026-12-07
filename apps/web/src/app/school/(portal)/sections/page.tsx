@@ -36,6 +36,7 @@ export default async function SectionsPage() {
         <Panel icon="sections" title={t("school.section.add")}>
           <SectionForm teachers={s.teachers} />
           <p className="mt-2 text-xs text-neutral-500">{t("school.section.addNote")}</p>
+          <p className="mt-1 text-xs text-neutral-500">{t("school.shift.note")}</p>
         </Panel>
       )}
 
@@ -53,6 +54,7 @@ export default async function SectionsPage() {
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-semibold text-neutral-900">{r.class_teacher ?? t("school.classTeacher.none")}</span>
                       <span className="block text-xs text-neutral-500">
+                        {r.shift === "morning" || r.shift === "day" ? <><b className="font-semibold text-primary-700">{t(`school.shift.${r.shift}`)}</b> · </> : null}
                         {r.group_code ? <>{t(`group.${r.group_code as Group}`)} · </> : r.class_id >= 9 ? <>{t("school.group.mixedShort")} · </> : null}
                         {t("school.section.linked", { n: num(r.matched), total: num(r.roster) })}
                       </span>

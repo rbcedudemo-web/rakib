@@ -10,12 +10,16 @@ import { cn } from "@/lib/cn";
 import { DayRoutine, type DayRow } from "./DayRoutine";
 import { RoutineGrid, type Cell, type Period, type Teacher } from "./RoutineGrid";
 import { SectionPicker } from "./SectionPicker";
-import { PeriodsForm } from "./PeriodsForm";
+import { PeriodsPanel } from "./PeriodsForm";
 import { ClearWeek } from "@/components/school/Bulk";
 
 export const metadata = { title: "Routine" };
 
-interface Week { section: { id: string; class_id: number; name: string; mixed?: boolean } | null; periods: Period[]; cells: Cell[]; teachers: Teacher[]; sections: { id: string; class_id: number; name: string }[] }
+type Shift = "morning" | "day";
+const isShift = (v: unknown): v is Shift => v === "morning" || v === "day";
+
+interface Week { section: { id: string; class_id: number; name: string; mixed?: boolean; shift?: string | null } | null; periods: Period[];
+  all_periods?: (Period & { shift: string | null })[]; cells: Cell[]; teachers: Teacher[]; sections: { id: string; class_id: number; name: string }[] }
 interface Month { first: string; days: { date: string; weekday: number; holiday: string | null; periods: number; changes: number }[] }
 const DAY_SHORT: MessageKey[] = ["day.sun", "day.mon", "day.tue", "day.wed", "day.thu", "day.fri", "day.sat"];
 
@@ -27,7 +31,7 @@ export default async function RoutinePage({ searchParams }: { searchParams: Prom
   const num = (n: number | string) => (locale === "bn" ? toBanglaDigits(n) : String(n));
   const supabase = await createClient();
   const { data: setup } = await supabase.rpc("school_setup");
-  const sections = ((setup as { sections?: { id: string; class_id: number; name: string }[] } | null)?.sections ?? []);
+  const sections = ((setup as { sections?: { id: string; class_id: number; name: string; shift?: string | null }[] } | null)?.sections ?? []);
   if (sections.length === 0)
     return (
       <main className="space-y-4">
@@ -48,6 +52,7 @@ export default async function RoutinePage({ searchParams }: { searchParams: Prom
   ]);
   const week = (weekData ?? { periods: [], cells: [], teachers: [], sections: [] }) as Week;
   const day = (dayData ?? { rows: [] }) as { rows: DayRow[]; holiday: string | null };
+  const shiftsUsed = [...new Set(sections.map((x) => x.shift).filter(isShift))] as Shift[];
   const clashes = week.cells.filter((c) => c.clash).length;
   const tab = (v: string, label: string) => (
     <Link href={`/school/routine?section=${sectionId}&view=${v}`} aria-current={view === v ? "page" : undefined}
@@ -82,7 +87,12 @@ export default async function RoutinePage({ searchParams }: { searchParams: Prom
       )}
 
       {admin && <div><ImportBox kind="routine" /></div>}
-      {admin && <Panel icon="progress" title={t("school.periods.title")}><PeriodsForm key={week.periods.map((p) => `${p.id}-${p.starts_at}-${p.ends_at}-${p.is_break}`).join("|")} periods={week.periods} /></Panel>}
+      {admin && (
+        <Panel icon="progress" title={t("school.periods.title")}>
+          <PeriodsPanel allPeriods={week.all_periods ?? week.periods} shifts={shiftsUsed} shared={sections.some((x) => !isShift(x.shift))}
+            initial={isShift(week.section?.shift) ? week.section!.shift as Shift : null} />
+        </Panel>
+      )}
     </main>
   );
 }
