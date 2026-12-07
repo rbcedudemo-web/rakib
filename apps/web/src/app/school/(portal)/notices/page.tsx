@@ -1,9 +1,10 @@
 import { toBanglaDigits } from "@rupshi/shared";
 import { getT } from "@/lib/i18n-server";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getSession } from "@/lib/supabase/server";
 import { PageTitle } from "@/components/shell/PortalShell";
 import { Panel } from "@/components/shell/Tiles";
 import { DeleteNotice, NoticeForm } from "./NoticeForms";
+import { BulkBar, BulkCheck, BulkProvider } from "@/components/school/Bulk";
 
 export const metadata = { title: "Notices" };
 
@@ -15,6 +16,7 @@ interface Notice {
 /** The school's own notice board, for students or for the teachers. */
 export default async function NoticesPage() {
   const { t, locale } = await getT();
+  const admin = (await getSession())?.profile.role === "school_admin";
   const num = (n: number | string) => (locale === "bn" ? toBanglaDigits(n) : String(n));
   const supabase = await createClient();
   const [{ data }, { data: setup }] = await Promise.all([
@@ -33,9 +35,12 @@ export default async function NoticesPage() {
         {list.length === 0 ? (
           <p className="text-sm text-neutral-600">{t("school.notice.none")}</p>
         ) : (
+          <BulkProvider kind="notice" ids={admin ? list.map((n) => n.id) : []}>
+          {admin && <div className="mb-2"><BulkBar /></div>}
           <ul className="space-y-2">
             {list.map((n) => (
               <li key={n.id} className="flex flex-wrap items-start gap-3 rounded-[12px] border border-neutral-200 p-3">
+                {admin && <span className="pt-0.5"><BulkCheck id={n.id} label={n.title} /></span>}
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-2">
                     <b className="text-neutral-900">{n.title}</b>
@@ -54,6 +59,7 @@ export default async function NoticesPage() {
               </li>
             ))}
           </ul>
+          </BulkProvider>
         )}
       </Panel>
     </main>

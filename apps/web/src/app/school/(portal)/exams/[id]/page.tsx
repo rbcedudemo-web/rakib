@@ -10,6 +10,7 @@ import { cn } from "@/lib/cn";
 import { SectionPicker } from "../../routine/SectionPicker";
 import { ExamActions, ExamForm } from "../ExamForms";
 import { DeletePaper, PaperForm } from "./PaperForms";
+import { BulkBar, BulkCheck, BulkProvider } from "@/components/school/Bulk";
 
 export const metadata = { title: "Exam" };
 
@@ -85,10 +86,13 @@ export default async function ExamPage({ params, searchParams }: {
             {papers.length === 0 ? (
               <p className="text-sm text-neutral-600">{t("school.exam.noPapers")}</p>
             ) : (
+              <BulkProvider kind="paper" ids={admin ? papers.map((p) => p.id) : []}>
+              {admin && <div className="mb-2"><BulkBar /></div>}
               <div className="-mx-1 overflow-x-auto px-1">
                 <table className="w-full min-w-[640px] text-sm">
                   <thead>
                     <tr className="text-left text-xs font-semibold text-neutral-500">
+                      {admin && <th className="w-8 py-2" />}
                       <th className="py-2">{t("school.exam.subject")}</th>
                       <th className="py-2">{t("school.exam.onDate")}</th>
                       <th className="py-2">{t("school.exam.startsAt")}</th>
@@ -101,6 +105,7 @@ export default async function ExamPage({ params, searchParams }: {
                   <tbody>
                     {papers.map((p) => (
                       <tr key={p.id} className="border-t border-neutral-100">
+                        {admin && <td className="py-2"><BulkCheck id={p.id} label={p.subject} /></td>}
                         <td className="py-2 font-semibold text-neutral-900">{p.subject}{p.group_code && <span className="ml-1.5 rounded bg-[#f1ebff] px-1.5 py-0.5 text-xs font-bold text-[#6d3fc0]">{t(`group.${p.group_code}`)}</span>}</td>
                         <td className="py-2 text-neutral-700">{date(p.on_date)}</td>
                         <td className="py-2 text-neutral-700">{hhmm(p.starts_at)}</td>
@@ -117,6 +122,7 @@ export default async function ExamPage({ params, searchParams }: {
                   </tbody>
                 </table>
               </div>
+              </BulkProvider>
             )}
             {admin && <div className="mt-4 space-y-3 border-t border-neutral-100 pt-4"><PaperForm examId={id} sectionId={sectionId!} mixed={mixed} /><ImportBox kind="papers" examId={id} /></div>}
           </Panel>

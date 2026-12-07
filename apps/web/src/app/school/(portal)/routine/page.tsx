@@ -11,6 +11,7 @@ import { DayRoutine, type DayRow } from "./DayRoutine";
 import { RoutineGrid, type Cell, type Period, type Teacher } from "./RoutineGrid";
 import { SectionPicker } from "./SectionPicker";
 import { PeriodsForm } from "./PeriodsForm";
+import { ClearWeek } from "@/components/school/Bulk";
 
 export const metadata = { title: "Routine" };
 
@@ -72,6 +73,7 @@ export default async function RoutinePage({ searchParams }: { searchParams: Prom
         <Panel icon="routine" title={t("school.routine.weekTitle")}
           action={clashes > 0 ? <span className="rounded-full bg-accent-50 px-3 py-1 text-sm font-semibold text-accent-700">{t("school.routine.clashN", { n: num(clashes) })}</span> : undefined}>
           <RoutineGrid sectionId={sectionId} periods={week.periods} cells={week.cells} teachers={week.teachers} canEdit={admin} mixed={!!week.section?.mixed} />
+          {admin && week.cells.length > 0 && <div className="mt-4 border-t border-neutral-100 pt-3"><ClearWeek sectionId={sectionId} /></div>}
         </Panel>
       ) : (
         <Panel icon="calendar" title={t("school.routine.monthTitle")}>

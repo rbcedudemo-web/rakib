@@ -230,5 +230,17 @@ select pg_temp.check((select (x ->> 'saved')::int = 3 and jsonb_array_length(x -
     jsonb_build_object('roll', 99, 'subject', 'বাংলা', 'marks', 50))) x),
   'the marks file saves each student''s own papers and reports unknown subjects and rolls');
 
+-- ------------------------------------------------ tick several, delete together ----
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000d2');
+select pg_temp.check((select public.school_bulk_delete('paper', array(select (p ->> 'id')::uuid from jsonb_array_elements(public.school_exam_papers_list((select v from ids where k = 'x2'))) p
+  where p ->> 'subject' in ('পদার্থবিজ্ঞান', 'হিসাববিজ্ঞান'))) = 2), 'two exam papers are deleted together');
+select pg_temp.check((select public.school_bulk_delete('calendar', array(select (e ->> 'id')::uuid from jsonb_array_elements(public.school_calendar_list()) e
+  where e ->> 'title' in ('শহীদ দিবস', 'ক্রীড়া'))) = 2), 'two calendar days are deleted together');
+select pg_temp.check((select public.school_bulk_delete('roster', array[(select v from ids where k = 'new')]) = 1), 'a ticked student line is deleted');
+select pg_temp.check((select public.clear_routine_week((select v from ids where k = 's6')) >= 1), 'a section''s whole week can be emptied');
+select pg_temp.refused($$select public.school_bulk_delete('roster', array[gen_random_uuid()])$$, 'a line from no school of ours is refused');
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000d5');
+select pg_temp.refused($$select public.clear_routine_week((select v from ids where k = 's9'))$$, 'a teacher cannot empty the routine');
+
 \echo 'school mixed section tests PASSED'
 rollback;
