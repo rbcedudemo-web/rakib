@@ -2,6 +2,7 @@ import Link from "next/link";
 import { dhakaDay, optionLetter, toBanglaDigits } from "@rupshi/shared";
 import { SchoolJoin, type MySchool } from "@/components/school/SchoolJoin";
 import { MySchoolRoutine, type MyRoutine } from "@/components/school/MySchoolRoutine";
+import { MySchoolNotices, type MyNotices } from "@/components/school/MySchoolNotices";
 import { MyExamResults, type MyExam, type MyExamSlot } from "@/components/school/MyExamResults";
 import { requireRole } from "@/lib/auth/guards";
 import { getT } from "@/lib/i18n-server";
@@ -20,9 +21,9 @@ export default async function MySchoolPage() {
   const num = (n: number | string) => (locale === "bn" ? toBanglaDigits(n) : String(n));
   const when = new Intl.DateTimeFormat(locale === "bn" ? "bn-BD" : "en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Dhaka" });
   const supabase = await createClient();
-  const [{ data: school }, { data: hw }, { data: routine }, { data: examResults }, { data: examRoutine }] = await Promise.all([
+  const [{ data: school }, { data: hw }, { data: routine }, { data: examResults }, { data: examRoutine }, { data: notices }] = await Promise.all([
     supabase.rpc("my_school"), supabase.rpc("my_homework"), supabase.rpc("my_school_routine"),
-    supabase.rpc("my_exam_results"), supabase.rpc("my_exam_routine"),
+    supabase.rpc("my_exam_results"), supabase.rpc("my_exam_routine"), supabase.rpc("my_school_notices"),
   ]);
   const mine = (routine ?? {}) as MyRoutine;
   const s = (school ?? {}) as MySchool;
@@ -95,6 +96,7 @@ export default async function MySchoolPage() {
         <Card className="text-neutral-700">{t("school.join.homeworkAfter")}</Card>
       ) : (
         <>
+          <MySchoolNotices data={(notices ?? { notices: [], calendar: [] }) as MyNotices} t={t} locale={locale} />
           <MySchoolRoutine r={mine} t={t} locale={locale} todayWeekday={dhakaDay().weekday} />
           <MyExamResults results={(examResults ?? []) as MyExam[]} routine={(examRoutine ?? []) as MyExamSlot[]} t={t} locale={locale} />
           <h2 className="pt-1 text-lg font-bold text-neutral-900">{t("school.hw.title.list")}</h2>

@@ -50,3 +50,5 @@ psql -v ON_ERROR_STOP=1 -q -h 127.0.0.1 -p "$PORT" -U postgres -d postgres -f su
   | grep -E 'NOTICE|ERROR|FAIL|PASSED' | sed -E 's/^psql:[^ ]+ //'
 psql -v ON_ERROR_STOP=1 -q -h 127.0.0.1 -p "$PORT" -U postgres -d postgres -f supabase/tests/school_exams_test.sql 2>&1 \
   | grep -E 'NOTICE|ERROR|FAIL|PASSED' | sed -E 's/^psql:[^ ]+ //'
+psql -v ON_ERROR_STOP=1 -q -h 127.0.0.1 -p "$PORT" -U postgres -d postgres -f supabase/tests/school_calendar_test.sql 2>&1 \
+  | grep -E 'NOTICE|ERROR|FAIL|PASSED' | sed -E 's/^psql:[^ ]+ //'

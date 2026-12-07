@@ -24,18 +24,24 @@ export default async function SchoolLayout({ children }: { children: ReactNode }
       { href: "/school/routine", label: t("school.nav.routine"), icon: "routine" },
       { href: "/school/attendance", label: t("school.nav.attendance"), icon: "attendance" },
       { href: "/school/homework", label: t("school.nav.homework"), icon: "homework", badge: toMark },
+      { href: "/school/calendar", label: t("school.nav.calendar"), icon: "calendar" },
     ] },
     { label: t("school.group.people"), items: [
       { href: "/school/students", label: t("school.nav.students"), icon: "students", badge: joinWaiting },
       ...(admin ? [{ href: "/school/teachers", label: t("school.nav.teachers"), icon: "teachers" as const }] : []),
+      { href: "/school/staff", label: t("school.nav.staff"), icon: "today" },
     ] },
     { label: t("school.group.study"), items: [
       { href: "/school/questions", label: t("school.nav.bank"), icon: "bank" },
+      { href: "/school/syllabus", label: t("school.nav.syllabus"), icon: "syllabus" },
     ] },
     { label: t("school.group.exam"), items: [
       { href: "/school/exams", label: t("school.nav.exams"), icon: "exams" },
     ] },
-    ...(admin ? [{ label: t("school.group.contact"), items: [{ href: "/school/sms", label: t("school.nav.sms"), icon: "sms" as const }] }] : []),
+    { label: t("school.group.contact"), items: [
+      { href: "/school/notices", label: t("school.nav.notices"), icon: "notice" },
+      ...(admin ? [{ href: "/school/sms", label: t("school.nav.sms"), icon: "sms" as const }] : []),
+    ] },
     { label: t("school.group.admin"), items: [
       { href: "/school/sections", label: t("school.nav.sections"), icon: "sections" },
     ] },
