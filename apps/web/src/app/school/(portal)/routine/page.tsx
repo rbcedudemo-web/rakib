@@ -82,7 +82,7 @@ export default async function RoutinePage({ searchParams }: { searchParams: Prom
       )}
 
       {admin && <div><ImportBox kind="routine" /></div>}
-      {admin && <Panel icon="progress" title={t("school.periods.title")}><PeriodsForm periods={week.periods} /></Panel>}
+      {admin && <Panel icon="progress" title={t("school.periods.title")}><PeriodsForm key={week.periods.map((p) => `${p.id}-${p.starts_at}-${p.ends_at}-${p.is_break}`).join("|")} periods={week.periods} /></Panel>}
     </main>
   );
 }
