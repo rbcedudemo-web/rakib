@@ -32,6 +32,9 @@ export default async function SchoolLayout({ children }: { children: ReactNode }
     { label: t("school.group.study"), items: [
       { href: "/school/questions", label: t("school.nav.bank"), icon: "bank" },
     ] },
+    { label: t("school.group.exam"), items: [
+      { href: "/school/exams", label: t("school.nav.exams"), icon: "exams" },
+    ] },
     ...(admin ? [{ label: t("school.group.contact"), items: [{ href: "/school/sms", label: t("school.nav.sms"), icon: "sms" as const }] }] : []),
     { label: t("school.group.admin"), items: [
       { href: "/school/sections", label: t("school.nav.sections"), icon: "sections" },
