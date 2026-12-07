@@ -11,3 +11,4 @@ export * from "./tutorBank";
 export * from "./markingParams";
 export * from "./banglaDate";
 export * from "./rosterImport";
+export * from "./teacherImport";
