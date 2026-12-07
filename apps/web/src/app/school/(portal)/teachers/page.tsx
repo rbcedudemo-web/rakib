@@ -4,6 +4,8 @@ import { getT } from "@/lib/i18n-server";
 import { createClient } from "@/lib/supabase/server";
 import { Badge, Card } from "@/components/ui";
 import { AccountActive, AddAccount } from "@/app/admin/(panel)/schools/SchoolForms";
+import { TeacherImport } from "./TeacherImport";
+import { PageTitle } from "@/components/shell/PortalShell";
 
 export const metadata = { title: "Teachers" };
 
@@ -18,11 +20,9 @@ export default async function SchoolTeachers() {
   const teachers = ((data ?? {}) as Overview).teachers ?? [];
   return (
     <main className="space-y-4">
-      <div>
-        <h1 className="text-xl font-bold text-neutral-900">{t("school.teachers.title")}</h1>
-        <p className="mt-1 text-sm text-neutral-600">{t("school.teachers.note")}</p>
-      </div>
-      <AddAccount label={t("school.teachers.add")} />
+      <PageTitle icon="teachers" title={t("school.teachers.title")} note={t("school.teachers.note")} />
+      <div className="flex flex-wrap items-start gap-2"><AddAccount label={t("school.teachers.add")} /></div>
+      <TeacherImport />
       {teachers.length === 0 ? (
         <Card className="text-neutral-600">{t("school.teachers.empty")}</Card>
       ) : (

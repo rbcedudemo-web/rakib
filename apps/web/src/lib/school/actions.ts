@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { isUuid, normalizeBdPhone, type MessageKey } from "@rupshi/shared";
+import { isUuid, normalizeBdPhone, passwordProblem, type MessageKey } from "@rupshi/shared";
 import { createClient, getSession } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { internalEmailFor } from "@/lib/auth/demo-otp";
@@ -56,7 +56,21 @@ export async function addSchoolAccount(input: { schoolId?: string; name: string;
   if (!phone) return { ok: false, error: "admin.teachers.error.phone" };
   if (!process.env.SUPABASE_SERVICE_ROLE_KEY) return { ok: false, error: "admin.teachers.error.key" };
 
-  const admin = createAdminClient();
+  const r = await upsertSchoolAccount(createAdminClient(), role, schoolId, name, phone);
+  if (!r.ok) return r;
+  const id = r.id!;
+  revalidatePath("/admin/schools");
+  revalidatePath("/school/teachers");
+  return { ok: true, id };
+}
+
+type Admin = ReturnType<typeof createAdminClient>;
+/**
+ * Makes or updates one school account. A number that is the school admin of this
+ * school is never turned into a teacher. An optional first password is set only on a
+ * new account, never over a password someone already chose.
+ */
+async function upsertSchoolAccount(admin: Admin, role: "school_admin" | "school_teacher", schoolId: string, name: string, phone: string, password?: string): Promise<SchoolResult> {
   const { data: existing, error: findError } = await admin.from("profiles").select("id, role, enrolled_at, school_id")
     .eq("phone", phone).maybeSingle<{ id: string; role: string; enrolled_at: string | null; school_id: string | null }>();
   if (findError) {
@@ -68,7 +82,10 @@ export async function addSchoolAccount(input: { schoolId?: string; name: string;
     if (existing.role === "admin" || existing.role === "teacher") return { ok: false, error: "admin.teachers.error.exists" };
     if (existing.role === "student" && existing.enrolled_at) return { ok: false, error: "admin.teachers.error.student" };
     if (existing.role.startsWith("school_") && existing.school_id && existing.school_id !== schoolId) return { ok: false, error: "school.error.otherSchool" };
-    const { error: authError } = await admin.auth.admin.updateUserById(existing.id, { app_metadata: { role }, user_metadata: { full_name: name } });
+    if (role === "school_teacher" && existing.role === "school_admin") return { ok: false, error: "school.teachers.error.isAdmin" };
+    const { error: authError } = await admin.auth.admin.updateUserById(existing.id, {
+      app_metadata: { role }, user_metadata: { full_name: name },
+    });
     const { error: profileError } = await admin.from("profiles").update({ role, full_name: name, is_active: true, school_id: schoolId }).eq("id", existing.id);
     if (authError || profileError) {
       console.error("add school account: update failed", authError ?? profileError);
@@ -78,7 +95,7 @@ export async function addSchoolAccount(input: { schoolId?: string; name: string;
   } else {
     const { data: created, error } = await admin.auth.admin.createUser({
       phone, email: internalEmailFor(phone), phone_confirm: true, email_confirm: true,
-      app_metadata: { role }, user_metadata: { full_name: name },
+      app_metadata: { role }, user_metadata: { full_name: name }, ...(password ? { password } : {}),
     });
     if (error || !created.user) {
       console.error("add school account failed", error);
@@ -87,9 +104,37 @@ export async function addSchoolAccount(input: { schoolId?: string; name: string;
     id = created.user.id;
     await admin.from("profiles").update({ role, full_name: name, school_id: schoolId }).eq("id", id);
   }
-  revalidatePath("/admin/schools");
-  revalidatePath("/school/teachers");
   return { ok: true, id };
+}
+
+export interface TeacherImportInput { line: number; name: string; phone: string; password?: string }
+export interface TeacherImportResult { added: number; problems: { line: number; error: MessageKey }[] }
+/**
+ * School admin: many teachers at once from the Excel list. Each row is made like a
+ * single "add teacher"; a row that fails is reported and the others still go in.
+ * A password in the file is used only if it is strong enough; otherwise the teacher
+ * sets one with a code on first login.
+ */
+export async function importTeachers(rows: TeacherImportInput[]): Promise<{ ok: true; data: TeacherImportResult } | { ok: false; error: MessageKey }> {
+  const me = (await getSession())?.profile;
+  if (me?.role !== "school_admin" || !me.school_id) return { ok: false, error: "admin.error.notAllowed" };
+  if (!Array.isArray(rows) || rows.length === 0) return { ok: false, error: "school.teachers.import.empty" };
+  if (rows.length > 100) return { ok: false, error: "school.teachers.import.tooMany" };
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) return { ok: false, error: "admin.teachers.error.key" };
+  const admin = createAdminClient();
+  const out: TeacherImportResult = { added: 0, problems: [] };
+  for (const r of rows) {
+    const line = Number(r.line) || 0;
+    const name = String(r.name ?? "").trim().slice(0, 120);
+    const phone = normalizeBdPhone(String(r.phone ?? ""));
+    if (!name) { out.problems.push({ line, error: "admin.teachers.error.name" }); continue; }
+    if (!phone) { out.problems.push({ line, error: "admin.teachers.error.phone" }); continue; }
+    const pw = r.password && !passwordProblem(r.password) ? r.password : undefined;
+    const res = await upsertSchoolAccount(admin, "school_teacher", me.school_id, name, phone, pw);
+    if (res.ok) out.added += 1; else out.problems.push({ line, error: res.error });
+  }
+  revalidatePath("/school/teachers");
+  return { ok: true, data: out };
 }
 
 /** Switch a school account off or on (RBC admin: any school account; school admin: own teachers). */

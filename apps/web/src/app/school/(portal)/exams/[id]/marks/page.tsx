@@ -10,7 +10,7 @@ import { MarksSheet, type MarkRow } from "./MarksSheet";
 export const metadata = { title: "Marks" };
 
 interface Sheet {
-  paper: { id: string; subject: string; full_marks: number; pass_marks: number; exam: string | null;
+  paper: { id: string; subject: string; full_marks: number; pass_marks: number; exam: string | null; group_code?: "science" | "commerce" | "arts" | null;
     section: { id: string; class_id: number; name: string } | null } | null;
   students: MarkRow[];
 }
@@ -33,7 +33,7 @@ export default async function MarksPage({ params, searchParams }: {
   return (
     <main className="space-y-5">
       <PageTitle icon="marking" title={t("school.exam.marksTitle", { subject: sheet.paper.subject })}
-        note={`${sheet.paper.exam ?? ""}${sec ? ` · ${t("class.label")} ${num(sec.class_id)} · ${sec.name}` : ""}`}
+        note={`${sheet.paper.exam ?? ""}${sec ? ` · ${t("class.label")} ${num(sec.class_id)} · ${sec.name}` : ""}${sheet.paper.group_code ? ` · ${t(`group.${sheet.paper.group_code}`)}` : ""}`}
         action={<Link href={`/school/exams/${id}${sec ? `?section=${sec.id}` : ""}`} className="text-sm font-semibold text-primary-700 underline">← {t("school.exam.papers")}</Link>} />
       <Panel icon="marking" title={t("school.exam.marks")}>
         {sheet.students.length === 0

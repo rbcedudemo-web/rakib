@@ -68,7 +68,7 @@ export function SectionForm({ initial, teachers, onDone }: { initial?: SectionRo
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={20} required placeholder={t("school.section.placeholder")} className={input} /></label>
       <label className="space-y-1 text-sm"><span>{t("school.group")}</span>
         <select value={showGroup ? group : ""} disabled={!showGroup} onChange={(e) => setGroup(e.target.value)} className={input}>
-          <option value="">{t("school.group.none")}</option>
+          <option value="">{t(showGroup ? "school.group.mixed" : "school.group.none")}</option>
           {GROUPS.map((g) => <option key={g} value={g}>{t(`group.${g}`)}</option>)}
         </select></label>
       <label className="space-y-1 text-sm"><span>{t("school.classTeacher")}</span>

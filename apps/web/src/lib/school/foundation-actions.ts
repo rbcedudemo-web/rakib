@@ -84,6 +84,16 @@ export async function deleteRosterRow(rowId: string): Promise<FoundationResult> 
   return { ok: true };
 }
 
+/** A student's own group in a mixed class 9-10 section. */
+export async function setRosterGroup(rowId: string, group: string | null): Promise<FoundationResult> {
+  if (!isUuid(rowId)) return { ok: false, error: "school.error.notYours" };
+  if (group && !["science", "commerce", "arts"].includes(group)) return { ok: false, error: "school.error.group" };
+  const { error } = await (await createClient()).rpc("set_roster_group", { p_id: rowId, p_group: group || null });
+  if (error) return fail(error);
+  revalidatePath("/school", "layout");
+  return { ok: true };
+}
+
 // ------------------------------------------------------- join requests ----
 export async function decideSchoolJoin(studentId: string, approve: boolean): Promise<FoundationResult> {
   if (!isUuid(studentId)) return { ok: false, error: "school.join.err.gone" };

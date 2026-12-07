@@ -11,7 +11,7 @@ import { Button } from "@/components/ui";
 const input = "h-11 w-full rounded-[10px] border border-neutral-300 bg-white px-3 text-base focus:border-primary-500";
 
 /** One subject of this exam for this section: full and pass marks, and when it is held. */
-export function PaperForm({ examId, sectionId }: { examId: string; sectionId: string }) {
+export function PaperForm({ examId, sectionId, mixed = false }: { examId: string; sectionId: string; mixed?: boolean }) {
   const { t } = useT();
   const router = useRouter();
   const [subject, setSubject] = useState("");
@@ -20,13 +20,14 @@ export function PaperForm({ examId, sectionId }: { examId: string; sectionId: st
   const [onDate, setOnDate] = useState("");
   const [startsAt, setStartsAt] = useState("");
   const [room, setRoom] = useState("");
+  const [group, setGroup] = useState<"" | "science" | "commerce" | "arts">("");
   const [err, setErr] = useState<MessageKey | null>(null);
   const [pending, start] = useTransition();
   return (
     <form className="grid gap-3 sm:grid-cols-6 sm:items-end" onSubmit={(e) => {
       e.preventDefault(); setErr(null);
       start(async () => {
-        const r = await savePaper({ examId, sectionId, subject, full, pass, onDate: onDate || null, startsAt: startsAt || null, room: room || null });
+        const r = await savePaper({ examId, sectionId, subject, full, pass, onDate: onDate || null, startsAt: startsAt || null, room: room || null, group: mixed && group ? group : null });
         if (!r.ok) return setErr(r.error);
         setSubject(""); setRoom("");
         router.refresh();
@@ -47,6 +48,14 @@ export function PaperForm({ examId, sectionId }: { examId: string; sectionId: st
       <label className="block text-sm text-neutral-700">{t("school.exam.startsAt")}
         <input type="time" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} className={`mt-1 ${input}`} />
       </label>
+      {mixed && (
+        <label className="block text-sm text-neutral-700 sm:col-span-2">{t("school.exam.forGroup")}
+          <select value={group} onChange={(e) => setGroup(e.target.value as typeof group)} className={`mt-1 ${input}`}>
+            <option value="">{t("school.exam.allGroups")}</option>
+            {(["science", "commerce", "arts"] as const).map((g) => <option key={g} value={g}>{t(`group.${g}`)}</option>)}
+          </select>
+        </label>
+      )}
       <label className="block text-sm text-neutral-700 sm:col-span-2">{t("school.exam.room")}
         <input value={room} onChange={(e) => setRoom(e.target.value)} maxLength={20} className={`mt-1 ${input}`} />
       </label>

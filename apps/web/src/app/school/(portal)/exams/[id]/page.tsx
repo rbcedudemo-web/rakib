@@ -1,3 +1,4 @@
+import { ImportBox } from "@/components/school/ImportBox";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { isUuid, toBanglaDigits } from "@rupshi/shared";
@@ -15,7 +16,7 @@ export const metadata = { title: "Exam" };
 interface Paper {
   id: string; section_id: string; class_id: number; section: string; subject: string;
   full_marks: number; pass_marks: number; on_date: string | null; starts_at: string | null; room: string | null;
-  students: number; marked: number;
+  students: number; marked: number; group_code?: "science" | "commerce" | "arts" | null;
 }
 interface Subject { subject: string; marks: number | null; full: number; absent: boolean; pass: boolean; grade: { letter: string; point: number } | null }
 interface ResultRow {
@@ -41,8 +42,10 @@ export default async function ExamPage({ params, searchParams }: {
   ]);
   const exam = ((list ?? []) as { id: string; name: string; starts_on: string; ends_on: string; published: boolean }[]).find((e) => e.id === id);
   if (!exam) notFound();
-  const sections = ((setup as { sections?: { id: string; class_id: number; name: string }[] } | null)?.sections ?? []);
+  const sections = ((setup as { sections?: { id: string; class_id: number; name: string; group_code: string | null }[] } | null)?.sections ?? []);
   const sectionId = sections.find((s) => s.id === sp.section)?.id ?? sections[0]?.id;
+  const current = sections.find((s) => s.id === sectionId);
+  const mixed = !!current && current.class_id >= 9 && !current.group_code;
 
   const [{ data: paperData }, { data: resultData }] = await Promise.all([
     supabase.rpc("school_exam_papers_list", { p_exam: id, p_section: sectionId ?? null }),
@@ -98,7 +101,7 @@ export default async function ExamPage({ params, searchParams }: {
                   <tbody>
                     {papers.map((p) => (
                       <tr key={p.id} className="border-t border-neutral-100">
-                        <td className="py-2 font-semibold text-neutral-900">{p.subject}</td>
+                        <td className="py-2 font-semibold text-neutral-900">{p.subject}{p.group_code && <span className="ml-1.5 rounded bg-[#f1ebff] px-1.5 py-0.5 text-xs font-bold text-[#6d3fc0]">{t(`group.${p.group_code}`)}</span>}</td>
                         <td className="py-2 text-neutral-700">{date(p.on_date)}</td>
                         <td className="py-2 text-neutral-700">{hhmm(p.starts_at)}</td>
                         <td className="py-2 text-neutral-700">{p.room ?? "—"}</td>
@@ -115,11 +118,12 @@ export default async function ExamPage({ params, searchParams }: {
                 </table>
               </div>
             )}
-            {admin && <div className="mt-4 border-t border-neutral-100 pt-4"><PaperForm examId={id} sectionId={sectionId!} /></div>}
+            {admin && <div className="mt-4 space-y-3 border-t border-neutral-100 pt-4"><PaperForm examId={id} sectionId={sectionId!} mixed={mixed} /><ImportBox kind="papers" examId={id} /></div>}
           </Panel>
 
           <Panel icon="results" title={t("school.exam.result")}
             action={marksIn ? <Link href={`/school/exams/${id}/result?section=${sectionId}`} className="text-sm font-semibold text-primary-700 underline">{t("school.exam.printResult")}</Link> : undefined}>
+            {sectionId && papers.length > 0 && <div className="mb-4"><ImportBox kind="marks" examId={id} sectionId={sectionId} /></div>}
             {!marksIn ? (
               <p className="text-sm text-neutral-600">{t("school.exam.noResult")}</p>
             ) : (

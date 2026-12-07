@@ -53,7 +53,7 @@ export default async function SectionsPage() {
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-semibold text-neutral-900">{r.class_teacher ?? t("school.classTeacher.none")}</span>
                       <span className="block text-xs text-neutral-500">
-                        {r.group_code && <>{t(`group.${r.group_code as Group}`)} · </>}
+                        {r.group_code ? <>{t(`group.${r.group_code as Group}`)} · </> : r.class_id >= 9 ? <>{t("school.group.mixedShort")} · </> : null}
                         {t("school.section.linked", { n: num(r.matched), total: num(r.roster) })}
                       </span>
                     </span>

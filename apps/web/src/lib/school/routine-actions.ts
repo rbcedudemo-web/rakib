@@ -10,7 +10,7 @@ export type RoutineResult<T = undefined> = { ok: true; data?: T } | { ok: false;
 const KNOWN = new Set<string>([
   "school.error.notYours", "school.error.noYear", "school.error.teacher", "school.error.periods",
   "school.error.weekday", "school.error.period", "school.error.substDate", "school.error.substDay",
-  "school.error.attendanceWho", "school.error.attendanceDate",
+  "school.error.attendanceWho", "school.error.attendanceDate", "school.error.group",
 ]);
 function fail(error: { hint?: string | null } | null): { ok: false; error: MessageKey } {
   const hint = error?.hint ?? "";
@@ -36,10 +36,13 @@ export async function savePeriods(rows: PeriodInput[]): Promise<RoutineResult> {
   return { ok: true };
 }
 
-export async function saveRoutineCell(input: { sectionId: string; weekday: number; periodId: string; subject: string; teacherId?: string | null; room?: string | null }): Promise<RoutineResult<{ clash?: boolean }>> {
+export type GroupCode = "science" | "commerce" | "arts";
+/** One line of a routine cell: group null = the whole section, else that group's line of a split period. */
+export async function saveRoutineCell(input: { sectionId: string; weekday: number; periodId: string; subject: string; teacherId?: string | null; room?: string | null; group?: GroupCode | null }): Promise<RoutineResult<{ clash?: boolean }>> {
+  if (input.group && !["science", "commerce", "arts"].includes(input.group)) return { ok: false, error: "school.error.group" };
   const { data, error } = await (await createClient()).rpc("save_routine_cell", {
     p_section: input.sectionId, p_weekday: input.weekday, p_period: input.periodId,
-    p_subject: input.subject, p_teacher: id(input.teacherId), p_room: input.room ?? null,
+    p_subject: input.subject, p_teacher: id(input.teacherId), p_room: input.room ?? null, p_group: input.group ?? null,
   });
   if (error) return fail(error);
   revalidatePath("/school", "layout");

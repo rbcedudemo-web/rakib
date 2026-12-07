@@ -13,6 +13,7 @@ export interface DayRow {
   id: string; section_id: string; class_id: number; section: string; period: number;
   starts_at: string; ends_at: string; subject: string; room: string | null;
   teacher: string | null; original_teacher: string | null; substitute: boolean; cancelled: boolean; note: string | null; clash: boolean;
+  group_code?: "science" | "commerce" | "arts" | null;
 }
 
 const hhmm = (t: string) => t.slice(0, 5);
@@ -32,6 +33,7 @@ export function DayRoutine({ rows, date, canEdit, showSection = true }: { rows: 
             <span className="min-w-0 flex-1">
               <span className="block font-semibold text-neutral-900">
                 {showSection && <span className="text-primary-700">{t("class.label")} {num(r.class_id)} {r.section} · </span>}
+                {r.group_code && <span className="mr-1 rounded bg-[#f1ebff] px-1.5 py-0.5 text-xs font-bold text-[#6d3fc0]">{t(`group.${r.group_code}`)}</span>}
                 <span className={cn(r.cancelled && "line-through")}>{r.subject}</span>
               </span>
               <span className={cn("block text-sm", r.clash ? "font-semibold text-accent-700" : "text-neutral-600")}>
