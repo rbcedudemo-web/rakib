@@ -13,7 +13,7 @@ import { PeriodsForm } from "./PeriodsForm";
 
 export const metadata = { title: "Routine" };
 
-interface Week { section: { id: string; class_id: number; name: string } | null; periods: Period[]; cells: Cell[]; teachers: Teacher[]; sections: { id: string; class_id: number; name: string }[] }
+interface Week { section: { id: string; class_id: number; name: string; mixed?: boolean } | null; periods: Period[]; cells: Cell[]; teachers: Teacher[]; sections: { id: string; class_id: number; name: string }[] }
 interface Month { first: string; days: { date: string; weekday: number; holiday: string | null; periods: number; changes: number }[] }
 const DAY_SHORT: MessageKey[] = ["day.sun", "day.mon", "day.tue", "day.wed", "day.thu", "day.fri", "day.sat"];
 
@@ -70,7 +70,7 @@ export default async function RoutinePage({ searchParams }: { searchParams: Prom
       {view === "week" ? (
         <Panel icon="routine" title={t("school.routine.weekTitle")}
           action={clashes > 0 ? <span className="rounded-full bg-accent-50 px-3 py-1 text-sm font-semibold text-accent-700">{t("school.routine.clashN", { n: num(clashes) })}</span> : undefined}>
-          <RoutineGrid sectionId={sectionId} periods={week.periods} cells={week.cells} teachers={week.teachers} canEdit={admin} />
+          <RoutineGrid sectionId={sectionId} periods={week.periods} cells={week.cells} teachers={week.teachers} canEdit={admin} mixed={!!week.section?.mixed} />
         </Panel>
       ) : (
         <Panel icon="calendar" title={t("school.routine.monthTitle")}>

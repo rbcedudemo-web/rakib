@@ -1,0 +1,187 @@
+-- =============================================================================
+-- School LMS: mixed sections (science, business and humanities in one section).
+-- =============================================================================
+\set ON_ERROR_STOP 1
+begin;
+
+create or replace function pg_temp.check(ok boolean, label text) returns void language plpgsql as $$
+begin
+  if ok is not true then raise exception 'FAIL: %', label; end if;
+  raise notice 'ok   %', label;
+end $$;
+create or replace function pg_temp.refused(stmt text, label text) returns void language plpgsql as $$
+begin
+  begin
+    execute stmt;
+  exception when others then
+    raise notice 'ok   % (refused: %)', label, sqlerrm;
+    return;
+  end;
+  raise exception 'FAIL: % (statement was allowed)', label;
+end $$;
+create or replace function pg_temp.act_as(uid uuid) returns void language plpgsql as $$
+begin
+  perform set_config('role', 'authenticated', true);
+  perform set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true);
+end $$;
+grant execute on all functions in schema pg_temp to authenticated, anon;
+
+insert into auth.users (id, email, phone, raw_app_meta_data, raw_user_meta_data) values
+  ('00000000-0000-0000-0000-0000000000d1', 'admin9@test.local', null, '{"role":"admin"}', '{"full_name":"Admin"}'),
+  ('00000000-0000-0000-0000-0000000000d2', null, '8801800000081', '{"role":"school_admin"}', '{"full_name":"প্রধান শিক্ষক"}'),
+  ('00000000-0000-0000-0000-0000000000d3', null, '8801800000082', '{"role":"school_teacher"}', '{"full_name":"পদার্থ স্যার"}'),
+  ('00000000-0000-0000-0000-0000000000d4', null, '8801800000083', '{"role":"school_teacher"}', '{"full_name":"হিসাব স্যার"}'),
+  ('00000000-0000-0000-0000-0000000000d5', null, '8801800000084', '{"role":"school_teacher"}', '{"full_name":"বাংলা ম্যাডাম"}'),
+  ('00000000-0000-0000-0000-0000000000d6', null, '8801800000085', '{}', '{}');
+create temp table ids (k text primary key, v uuid);
+grant all on ids to authenticated, anon, service_role;
+
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000d1');
+insert into ids values ('a', public.save_school(null, 'মিশ্র স্কুল', null, true));
+reset role;
+update public.profiles set school_id = (select v from ids where k = 'a')
+ where id in ('00000000-0000-0000-0000-0000000000d2', '00000000-0000-0000-0000-0000000000d3',
+              '00000000-0000-0000-0000-0000000000d4', '00000000-0000-0000-0000-0000000000d5');
+
+-- ---------------------------------------------------- sections and roster ----
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000d2');
+select public.save_school_year('2027', '2027-01-01', '2027-12-31');
+insert into ids values ('s6', public.save_school_section(null, 6::smallint, 'বালক'));
+-- the Excel file: the "বালক" section of class 9 has students of all three groups
+select public.import_school_roster(jsonb_build_array(
+  jsonb_build_object('class', 9, 'section', 'বালক', 'roll', 1, 'name', 'রাফি', 'group', 'science'),
+  jsonb_build_object('class', 9, 'section', 'বালক', 'roll', 2, 'name', 'সাকিব', 'group', 'commerce'),
+  jsonb_build_object('class', 9, 'section', 'বালক', 'roll', 3, 'name', 'নাঈম', 'group', 'arts'),
+  jsonb_build_object('class', 9, 'section', 'বালক', 'roll', 4, 'name', 'তামিম', 'group', 'science'),
+  jsonb_build_object('class', 6, 'section', 'বালক', 'roll', 1, 'name', 'অনিক', 'group', 'science')));
+reset role;
+insert into ids values ('s9', (select id from public.school_sections where class_id = 9 and name = 'বালক'));
+select pg_temp.check((select group_code is null from public.school_sections where id = (select v from ids where k = 's9')),
+  'students of two groups in one section make it a mixed section');
+select pg_temp.check((select count(*) = 4 from public.school_roster where section_id = (select v from ids where k = 's9') and group_code is not null),
+  'every student keeps their own group, the first one too');
+select pg_temp.check((select group_code is null from public.school_roster where name = 'অনিক'), 'class 6 has no groups');
+insert into ids values ('r_sci', (select id from public.school_roster where name = 'রাফি'));
+insert into ids values ('r_com', (select id from public.school_roster where name = 'সাকিব'));
+insert into ids values ('r_art', (select id from public.school_roster where name = 'নাঈম'));
+insert into ids values ('r_six', (select id from public.school_roster where name = 'অনিক'));
+insert into ids values ('r_sci2', (select id from public.school_roster where name = 'তামিম'));
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000d2');
+select pg_temp.check((select count(*) = 4 from jsonb_array_elements(public.school_roster_list((select v from ids where k = 's9'))) r
+  where (r ->> 'mixed')::boolean and r ->> 'group_code' is not null), 'the roster shows each student''s group in a mixed section');
+select public.set_roster_group((select v from ids where k = 'r_art'), 'commerce');
+select public.set_roster_group((select v from ids where k = 'r_art'), 'arts');
+select pg_temp.refused($$select public.set_roster_group((select v from ids where k = 'r_six'), 'science')$$,
+  'a class 6 student cannot be given a group');
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000d3');
+select pg_temp.refused($$select public.set_roster_group((select v from ids where k = 'r_art'), 'science')$$, 'a teacher cannot change a student''s group');
+
+-- --------------------------------------------------------------- routine ----
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000d2');
+select public.seed_school_periods();
+reset role;
+insert into ids values ('p1', (select id from public.school_periods where number = 1));
+insert into ids values ('p2', (select id from public.school_periods where number = 2));
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000d2');
+-- period 1: Bangla for the whole section; period 2: split by group
+select public.save_routine_cell((select v from ids where k = 's9'), 0::smallint, (select v from ids where k = 'p1'), 'বাংলা', '00000000-0000-0000-0000-0000000000d5');
+select public.save_routine_cell((select v from ids where k = 's9'), 0::smallint, (select v from ids where k = 'p2'), 'পদার্থবিজ্ঞান', '00000000-0000-0000-0000-0000000000d3', '৩০১', 'science');
+select public.save_routine_cell((select v from ids where k = 's9'), 0::smallint, (select v from ids where k = 'p2'), 'হিসাববিজ্ঞান', '00000000-0000-0000-0000-0000000000d4', '৩০২', 'commerce');
+select public.save_routine_cell((select v from ids where k = 's9'), 0::smallint, (select v from ids where k = 'p2'), 'ইতিহাস', '00000000-0000-0000-0000-0000000000d5', '৩০৩', 'arts');
+select pg_temp.check((select count(*) = 4 from jsonb_array_elements(public.school_routine_week((select v from ids where k = 's9')) -> 'cells')),
+  'one whole-section period and three group lines in the next');
+select pg_temp.check((select bool_and(not (c ->> 'clash')::boolean) from jsonb_array_elements(public.school_routine_week((select v from ids where k = 's9')) -> 'cells') c),
+  'three teachers at the same time in one section is no clash');
+select pg_temp.check((select (public.school_routine_week((select v from ids where k = 's9')) -> 'section' ->> 'mixed')::boolean), 'the week knows the section is mixed');
+select pg_temp.refused($$select public.save_routine_cell((select v from ids where k = 's6'), 0::smallint, (select v from ids where k = 'p2'), 'বিজ্ঞান', null, null, 'science')$$,
+  'class 6 periods cannot be split by group');
+-- the same teacher in two group lines of the same period is still a clash
+select public.save_routine_cell((select v from ids where k = 's9'), 0::smallint, (select v from ids where k = 'p2'), 'হিসাববিজ্ঞান', '00000000-0000-0000-0000-0000000000d3', '৩০২', 'commerce');
+select pg_temp.check((select count(*) = 2 from jsonb_array_elements(public.school_routine_week((select v from ids where k = 's9')) -> 'cells') c where (c ->> 'clash')::boolean),
+  'one teacher in two groups at once is marked red');
+select public.save_routine_cell((select v from ids where k = 's9'), 0::smallint, (select v from ids where k = 'p2'), 'হিসাববিজ্ঞান', '00000000-0000-0000-0000-0000000000d4', '৩০২', 'commerce');
+select pg_temp.check((select (d ->> 'periods')::int = 2 from jsonb_array_elements(public.school_routine_month((select v from ids where k = 's9'), date '2027-01-01') -> 'days') d
+  where d ->> 'date' = '2027-01-03'), 'a split period still counts as one period of the day');
+-- dragging the split period moves all three lines
+select public.swap_routine_cells((select v from ids where k = 's9'), 0::smallint, (select v from ids where k = 'p2'), 0::smallint, (select v from ids where k = 'p1'));
+reset role;
+select pg_temp.check((select count(*) = 3 from public.school_routine where section_id = (select v from ids where k = 's9') and period_id = (select v from ids where k = 'p1') and group_code is not null)
+  and (select count(*) = 1 from public.school_routine where section_id = (select v from ids where k = 's9') and period_id = (select v from ids where k = 'p2') and group_code is null),
+  'dragging a split period moves all its group lines');
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000d2');
+-- a whole-section subject over a split period replaces the group lines
+select public.save_routine_cell((select v from ids where k = 's9'), 1::smallint, (select v from ids where k = 'p1'), 'রসায়ন', '00000000-0000-0000-0000-0000000000d3', null, 'science');
+select public.save_routine_cell((select v from ids where k = 's9'), 1::smallint, (select v from ids where k = 'p1'), 'ইংরেজি', '00000000-0000-0000-0000-0000000000d5');
+reset role;
+select pg_temp.check((select count(*) = 1 from public.school_routine where section_id = (select v from ids where k = 's9') and weekday = 1),
+  'a cell is either for the whole section or split, never both');
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000d2');
+select public.save_routine_cell((select v from ids where k = 's9'), 1::smallint, (select v from ids where k = 'p1'), '');
+
+-- the student: sees whole-section periods and their own group only
+reset role;
+insert into ids values ('subj', (select id from public.subjects where class_id = 9 and group_code is null order by sort limit 1));
+insert into public.subjects (class_id, version, group_code, code, name_bn, name_en, sort)
+values (9, 'bangla', 'commerce', 'test-acc-9', 'হিসাববিজ্ঞান', 'Accounting', 990);
+insert into ids values ('acc', (select id from public.subjects where code = 'test-acc-9'));
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000d6');
+select public.enroll_student('সাকিব', 9::smallint, 'bangla', 'commerce');
+select public.set_my_school((select v from ids where k = 'a'));
+select public.request_school_match((select v from ids where k = 's9'), 2);
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000d2');
+select public.decide_school_join('00000000-0000-0000-0000-0000000000d6', true);
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000d6');
+select pg_temp.check((select array_agg(c ->> 'subject' order by c ->> 'subject') = array['বাংলা', 'হিসাববিজ্ঞান']
+  from jsonb_array_elements(public.my_school_routine() -> 'cells') c), 'a business student sees Bangla and accounting, not physics or history');
+
+-- -------------------------------------------------------------- homework ----
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000d4');
+insert into ids values ('hw_acc', public.give_homework(jsonb_build_object('class_id', 9, 'subject_id', (select v from ids where k = 'acc'),
+  'title', 'জাবেদা', 'due_at', now() + interval '2 days', 'total', 10)));
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000d3');
+insert into ids values ('hw_phy', public.give_homework(jsonb_build_object('class_id', 9, 'subject', 'পদার্থবিজ্ঞান',
+  'title', 'গতি', 'due_at', now() + interval '2 days', 'total', 10)));
+reset role;
+update public.homework set group_code = 'science' where id = (select v from ids where k = 'hw_phy');
+select pg_temp.check((select group_code = 'commerce' from public.homework where id = (select v from ids where k = 'hw_acc')),
+  'homework on a group subject is for that group');
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000d6');
+select pg_temp.check((select array_agg(h ->> 'title') = array['জাবেদা'] from jsonb_array_elements(public.my_homework()) h),
+  'the business student gets the accounting homework and not the science one');
+
+-- ------------------------------------------------------------------ exams ----
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000d2');
+insert into ids values ('x', public.save_school_exam(null, 'অর্ধ-বার্ষিক', date '2027-06-10', date '2027-06-20'));
+insert into ids values ('pb', public.save_exam_paper(null, (select v from ids where k = 'x'), (select v from ids where k = 's9'), 'বাংলা', 100::smallint, 33::smallint, date '2027-06-10'));
+insert into ids values ('pp', public.save_exam_paper(null, (select v from ids where k = 'x'), (select v from ids where k = 's9'), 'পদার্থবিজ্ঞান', 100::smallint, 33::smallint, date '2027-06-12', null, null, 'science'));
+insert into ids values ('pa', public.save_exam_paper(null, (select v from ids where k = 'x'), (select v from ids where k = 's9'), 'হিসাববিজ্ঞান', 100::smallint, 33::smallint, date '2027-06-12', null, null, 'commerce'));
+select pg_temp.refused($$select public.save_exam_paper(null, (select v from ids where k = 'x'), (select v from ids where k = 's6'), 'বিজ্ঞান', 100::smallint, 33::smallint, null, null, null, 'science')$$,
+  'class 6 papers cannot be for one group');
+select pg_temp.check((select (p ->> 'students')::int = 4 from jsonb_array_elements(public.school_exam_papers_list((select v from ids where k = 'x'))) p where p ->> 'subject' = 'বাংলা')
+  and (select (p ->> 'students')::int = 2 from jsonb_array_elements(public.school_exam_papers_list((select v from ids where k = 'x'))) p where p ->> 'subject' = 'পদার্থবিজ্ঞান'),
+  'the Bangla paper has the whole section, physics only the 2 science students');
+select pg_temp.check((select jsonb_array_length(public.exam_paper_marks((select v from ids where k = 'pa')) -> 'students') = 1),
+  'the accounting marks sheet lists only the business student');
+-- marks for someone of another group are skipped
+select pg_temp.check((select public.save_exam_marks((select v from ids where k = 'pa'), jsonb_build_array(
+  jsonb_build_object('roster_id', (select v from ids where k = 'r_com'), 'marks', 70),
+  jsonb_build_object('roster_id', (select v from ids where k = 'r_sci'), 'marks', 90))) = 1), 'marks for a student of another group are not saved');
+select public.save_exam_marks((select v from ids where k = 'pb'), (select jsonb_agg(jsonb_build_object('roster_id', v, 'marks', 60))
+  from ids where k in ('r_sci', 'r_com', 'r_art', 'r_sci2')));
+select public.save_exam_marks((select v from ids where k = 'pp'), jsonb_build_array(
+  jsonb_build_object('roster_id', (select v from ids where k = 'r_sci'), 'marks', 80),
+  jsonb_build_object('roster_id', (select v from ids where k = 'r_sci2'), 'marks', 20)));
+select pg_temp.check((select (r ->> 'full')::int = 200 and jsonb_array_length(r -> 'subjects') = 2 and not (r ->> 'failed')::boolean
+  from jsonb_array_elements(public.school_exam_result((select v from ids where k = 'x'), (select v from ids where k = 's9')) -> 'rows') r where r ->> 'name' = 'সাকিব'),
+  'the business student''s result counts Bangla and accounting only');
+select pg_temp.check((select (r ->> 'full')::int = 100 from jsonb_array_elements(public.school_exam_result((select v from ids where k = 'x'), (select v from ids where k = 's9')) -> 'rows') r where r ->> 'name' = 'নাঈম'),
+  'a humanities student with no group paper is out of Bangla only');
+select pg_temp.check((select (r ->> 'failed')::boolean from jsonb_array_elements(public.school_exam_result((select v from ids where k = 'x'), (select v from ids where k = 's9')) -> 'rows') r where r ->> 'name' = 'তামিম'),
+  'failing physics fails the science student');
+select public.publish_school_exam((select v from ids where k = 'x'), true);
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000d6');
+select pg_temp.check((select array_agg(s ->> 'subject' order by s ->> 'subject') = array['বাংলা', 'হিসাববিজ্ঞান']
+  from jsonb_array_elements(public.my_exam_results() -> 0 -> 'subjects') s), 'the student''s own result has only their papers');
+
+\echo 'school mixed section tests PASSED'
+rollback;

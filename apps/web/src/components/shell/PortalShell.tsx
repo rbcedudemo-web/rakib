@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { useT } from "@/lib/i18n-client";
 import { cn } from "@/lib/cn";
@@ -14,22 +14,43 @@ export interface ShellGroup { label?: string; items: ShellItem[] }
 /**
  * The portal frame used by the RBC admin, the school LMS and the RBC teacher portal:
  * a deep green menu on the left with an icon beside every item, folding down to icons only
- * (remembered per portal), and a drawer on phones.
+ * (remembered per portal), and a drawer on phones. The menu's right edge can be
+ * dragged to make it wider or narrower (also remembered). On very wide screens an
+ * optional right column (`side`) fills the space beside the page.
  */
-export function PortalShell({ brand, groups, storageKey, top, children }: {
+const MIN_W = 220, MAX_W = 380, DEFAULT_W = 256;
+export function PortalShell({ brand, groups, storageKey, top, side, children }: {
   brand: { title: string; subtitle?: string; icon: ShellIconName };
   groups: ShellGroup[];
   storageKey: string;
   top?: ReactNode;
+  side?: ReactNode;
   children: ReactNode;
 }) {
   const { t, locale } = useT();
   const path = usePathname();
   const [mini, setMini] = useState(false);
   const [open, setOpen] = useState(false);
+  const [width, setWidth] = useState(DEFAULT_W);
+  const drag = useRef<{ x: number; w: number } | null>(null);
   useEffect(() => {
-    try { setMini(localStorage.getItem(`shell.${storageKey}.mini`) === "1"); } catch { /* private mode */ }
+    try {
+      setMini(localStorage.getItem(`shell.${storageKey}.mini`) === "1");
+      const w = Number(localStorage.getItem(`shell.${storageKey}.width`));
+      if (w >= MIN_W && w <= MAX_W) setWidth(w);
+    } catch { /* private mode */ }
   }, [storageKey]);
+  const saveWidth = (w: number) => { try { localStorage.setItem(`shell.${storageKey}.width`, String(w)); } catch { /* private mode */ } };
+  const clamp = (w: number) => Math.min(MAX_W, Math.max(MIN_W, Math.round(w)));
+  const onDragStart = (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = { x: e.clientX, w: width };
+  };
+  const onDragMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (drag.current) setWidth(clamp(drag.current.w + e.clientX - drag.current.x));
+  };
+  const onDragEnd = () => { if (drag.current) { drag.current = null; saveWidth(width); } };
   useEffect(() => setOpen(false), [path]);
   const toggle = () => {
     setMini((v) => {
@@ -82,19 +103,34 @@ export function PortalShell({ brand, groups, storageKey, top, children }: {
 
   return (
     <div className="flex min-h-[calc(100dvh-4rem)] bg-[#f3f6f5]">
-      <aside className={cn(
-        "shell-aside sticky top-16 hidden h-[calc(100dvh-4rem)] shrink-0 flex-col overflow-y-auto bg-[#053d2e] p-3 transition-[width] lg:flex",
-        mini ? "w-[76px]" : "w-64",
-      )}>
-        {brandBlock(mini)}
-        {nav(mini)}
-        <button type="button" onClick={toggle}
-          className={cn("mt-auto flex min-h-11 items-center gap-3 rounded-[10px] border border-white/15 px-3 text-sm text-primary-100 hover:bg-white/10", mini && "justify-center px-0")}
-          aria-label={mini ? t("shell.expand") : t("shell.collapse")}>
-          {mini ? <PanelLeftOpen aria-hidden="true" className="h-5 w-5" /> : <PanelLeftClose aria-hidden="true" className="h-5 w-5" />}
-          {!mini && t("shell.collapse")}
-        </button>
-      </aside>
+      <div className="shell-aside sticky top-16 hidden h-[calc(100dvh-4rem)] shrink-0 p-3 pr-0 lg:block">
+        <aside className="relative flex h-full flex-col overflow-y-auto rounded-[18px] bg-[#053d2e] p-3 shadow-[0_6px_24px_-12px_rgba(5,61,46,0.6)] transition-[width] duration-150"
+          style={{ width: mini ? 76 : width }}>
+          {brandBlock(mini)}
+          {nav(mini)}
+          <button type="button" onClick={toggle}
+            className={cn("mt-auto flex min-h-11 shrink-0 items-center gap-3 rounded-[10px] border border-white/15 px-3 text-sm text-primary-100 hover:bg-white/10", mini && "justify-center px-0")}
+            aria-label={mini ? t("shell.expand") : t("shell.collapse")}>
+            {mini ? <PanelLeftOpen aria-hidden="true" className="h-5 w-5" /> : <PanelLeftClose aria-hidden="true" className="h-5 w-5" />}
+            {!mini && t("shell.collapse")}
+          </button>
+        </aside>
+        {!mini && (
+          <div role="separator" aria-orientation="vertical" aria-label={t("shell.resize")} title={t("shell.resize")}
+            aria-valuemin={MIN_W} aria-valuemax={MAX_W} aria-valuenow={width} tabIndex={0}
+            onPointerDown={onDragStart} onPointerMove={onDragMove} onPointerUp={onDragEnd} onPointerCancel={onDragEnd}
+            onDoubleClick={() => { setWidth(DEFAULT_W); saveWidth(DEFAULT_W); }}
+            onKeyDown={(e) => {
+              if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+              e.preventDefault();
+              const w = clamp(width + (e.key === "ArrowRight" ? 16 : -16));
+              setWidth(w); saveWidth(w);
+            }}
+            className="group absolute inset-y-6 -right-2 z-10 flex w-4 cursor-col-resize items-center justify-center touch-none">
+            <span className="h-14 w-1.5 rounded-full bg-neutral-300 transition-colors group-hover:bg-primary-500 group-focus-visible:bg-primary-500" />
+          </div>
+        )}
+      </div>
 
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label={brand.title}>
@@ -115,7 +151,14 @@ export function PortalShell({ brand, groups, storageKey, top, children }: {
           </button>
           {top}
         </div>
-        <div className="shell-body w-full max-w-[1300px] p-4 sm:p-6">{children}</div>
+        <div className="flex min-w-0 flex-1">
+          <div className="shell-body mx-auto w-full min-w-0 max-w-[1680px] flex-1 p-4 sm:p-6">{children}</div>
+          {side && (
+            <aside className="shell-side hidden w-80 shrink-0 border-l border-neutral-200 bg-white/60 p-4 2xl:block">
+              <div className="sticky top-20 space-y-4">{side}</div>
+            </aside>
+          )}
+        </div>
       </div>
     </div>
   );

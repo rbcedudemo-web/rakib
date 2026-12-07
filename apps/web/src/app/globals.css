@@ -41,5 +41,5 @@
   padding: 0;
 }
 @media print {
-  .shell-aside, .shell-top { display: none !important; }
+  .shell-aside, .shell-top, .shell-side { display: none !important; }
 }

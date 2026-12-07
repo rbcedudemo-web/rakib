@@ -9,7 +9,7 @@ export type ExamResult<T = undefined> = { ok: true; data?: T } | { ok: false; er
 
 const KNOWN = new Set<string>([
   "school.error.notYours", "school.error.noYear", "school.error.exam", "school.error.grades",
-  "school.error.subject", "school.error.fullMarks", "school.error.markRange", "school.error.examHasMarks",
+  "school.error.subject", "school.error.fullMarks", "school.error.markRange", "school.error.examHasMarks", "school.error.group",
 ]);
 function fail(error: { hint?: string | null } | null): { ok: false; error: MessageKey } {
   const hint = error?.hint ?? "";
@@ -63,6 +63,8 @@ export async function deleteExam(examId: string): Promise<ExamResult> {
 export interface PaperInput {
   id?: string | null; examId: string; sectionId: string; subject: string;
   full?: number; pass?: number; onDate?: string | null; startsAt?: string | null; room?: string | null;
+  /** for one group of a mixed class 9-10 section only */
+  group?: "science" | "commerce" | "arts" | null;
 }
 export async function savePaper(input: PaperInput): Promise<ExamResult<string>> {
   if (!isUuid(input.examId) || !isUuid(input.sectionId)) return { ok: false, error: "school.error.notYours" };
@@ -76,6 +78,7 @@ export async function savePaper(input: PaperInput): Promise<ExamResult<string>> 
     p_date: input.onDate && DATE.test(input.onDate) ? input.onDate : null,
     p_time: input.startsAt && TIME.test(input.startsAt) ? input.startsAt : null,
     p_room: input.room ?? null,
+    p_group: input.group && ["science", "commerce", "arts"].includes(input.group) ? input.group : null,
   });
   if (error) return fail(error);
   done();

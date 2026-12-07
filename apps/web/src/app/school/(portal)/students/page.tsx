@@ -7,12 +7,12 @@ import { Badge, Card } from "@/components/ui";
 import { DownloadButtons } from "@/components/reports/StudentReport";
 import { PageTitle } from "@/components/shell/PortalShell";
 import { cn } from "@/lib/cn";
-import { JoinDecision, RosterDelete, RosterImport } from "./StudentForms";
+import { JoinDecision, RosterDelete, RosterGroup, RosterImport } from "./StudentForms";
 
 export const metadata = { title: "Students" };
 
 type Tab = "list" | "requests" | "import" | "results";
-interface RosterRow { id: string; section_id: string; class_id: number; section: string; roll: number; name: string; school_code: string; phones: string[]; student_id: string | null; student_name: string | null; student_code: string | null }
+interface RosterRow { id: string; section_id: string; class_id: number; section: string; roll: number; name: string; school_code: string; phones: string[]; student_id: string | null; student_name: string | null; student_code: string | null; mixed: boolean; group_code: string | null }
 interface JoinRow { student_id: string; name: string | null; student_code: string | null; class_id: number; section: string | null; roll: number | null; created_at: string; roster: { id: string; name: string; school_code: string } | null }
 
 /** Students of the school: the list from Excel (who is linked), join requests, Excel upload, homework results. */
@@ -58,6 +58,7 @@ async function ListTab({ section, admin }: { section?: string; admin: boolean })
   const all = (data ?? []) as RosterRow[];
   const sections = [...new Map(all.map((r) => [r.section_id, { id: r.section_id, label: `${num(r.class_id)} ${r.section}` }])).values()];
   const rows = section ? all.filter((r) => r.section_id === section) : all;
+  const withGroup = rows.some((r) => r.class_id >= 9);
   const linked = rows.filter((r) => r.student_id).length;
   if (all.length === 0) return <Card className="text-neutral-600">{t(admin ? "school.roster.emptyAdmin" : "school.roster.empty")}</Card>;
   return (
@@ -75,6 +76,7 @@ async function ListTab({ section, admin }: { section?: string; admin: boolean })
             <th className="px-3 py-2 font-semibold">{t("school.roster.col.class")}</th>
             <th className="px-3 py-2 font-semibold">{t("school.roster.col.roll")}</th>
             <th className="px-3 py-2 font-semibold">{t("school.roster.col.name")}</th>
+            {withGroup && <th className="px-3 py-2 font-semibold">{t("school.group")}</th>}
             <th className="px-3 py-2 font-semibold">{t("school.roster.col.code")}</th>
             {admin && <th className="px-3 py-2 font-semibold">{t("school.roster.col.phone")}</th>}
             <th className="px-3 py-2 font-semibold">{t("school.roster.col.app")}</th>
@@ -86,6 +88,8 @@ async function ListTab({ section, admin }: { section?: string; admin: boolean })
                 <td className="px-3 py-2">{num(r.class_id)} {r.section}</td>
                 <td className="px-3 py-2 tabular-nums">{num(r.roll)}</td>
                 <td className="px-3 py-2 font-semibold text-neutral-900">{r.name}</td>
+                {withGroup && <td className="px-3 py-2">{r.class_id < 9 ? "—" : admin && r.mixed ? <RosterGroup id={r.id} value={r.group_code} />
+                  : r.group_code ? t(`group.${r.group_code as "science" | "commerce" | "arts"}`) : <span className="text-neutral-400">{t("school.group.unknown")}</span>}</td>}
                 <td className="px-3 py-2 text-neutral-600">{r.school_code}</td>
                 {admin && <td className="px-3 py-2 text-neutral-600">{r.phones.map((p) => formatBdPhone(p)).join(", ")}</td>}
                 <td className="px-3 py-2">{r.student_id ? <Badge tone="green">{t("school.roster.linked")}{r.student_code ? ` · ${r.student_code}` : ""}</Badge> : <Badge tone="gray">{t("school.roster.notYet")}</Badge>}</td>

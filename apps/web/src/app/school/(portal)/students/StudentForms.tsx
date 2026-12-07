@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Check, FileSpreadsheet, Trash2, Upload, X } from "lucide-react";
 import { parseRoster, splitPasted, toBanglaDigits, type MessageKey, type RosterParse } from "@rupshi/shared";
 import { useT } from "@/lib/i18n-client";
-import { decideSchoolJoin, deleteRosterRow, importRoster, type RosterImportResult } from "@/lib/school/foundation-actions";
+import { decideSchoolJoin, deleteRosterRow, importRoster, setRosterGroup, type RosterImportResult } from "@/lib/school/foundation-actions";
 import { Button } from "@/components/ui";
 
 /** Excel file or copied cells -> preview -> save to the roster. */
@@ -111,4 +111,20 @@ export function RosterDelete({ id }: { id: string }) {
   const [pending, start] = useTransition();
   if (!sure) return <button type="button" onClick={() => setSure(true)} aria-label={t("school.delete")} title={t("school.delete")} className="flex h-8 w-8 items-center justify-center rounded-lg text-neutral-500 hover:bg-accent-50 hover:text-accent-700"><Trash2 className="h-4 w-4" /></button>;
   return <button type="button" disabled={pending} onClick={() => start(async () => { await deleteRosterRow(id); router.refresh(); })} className="rounded-lg bg-accent-600 px-2 py-1 text-xs font-semibold text-white">{t("school.roster.deleteSure")}</button>;
+}
+
+/** The group of one student in a mixed section (school admin). */
+export function RosterGroup({ id, value }: { id: string; value: string | null }) {
+  const { t } = useT();
+  const router = useRouter();
+  const [v, setV] = useState(value ?? "");
+  const [pending, start] = useTransition();
+  return (
+    <select value={v} disabled={pending} aria-label={t("school.group")}
+      onChange={(e) => { const g = e.target.value; setV(g); start(async () => { await setRosterGroup(id, g || null); router.refresh(); }); }}
+      className="h-9 rounded-[8px] border border-neutral-300 bg-white px-2 text-sm">
+      <option value="">{t("school.group.unknown")}</option>
+      {(["science", "commerce", "arts"] as const).map((g) => <option key={g} value={g}>{t(`group.${g}`)}</option>)}
+    </select>
+  );
 }

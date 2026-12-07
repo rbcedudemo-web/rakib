@@ -4,6 +4,7 @@ import { getT } from "@/lib/i18n-server";
 import { createClient } from "@/lib/supabase/server";
 import { PortalShell, type ShellGroup } from "@/components/shell/PortalShell";
 import { ShellTop } from "@/components/shell/ShellTop";
+import { SchoolSide } from "@/components/school/SchoolSide";
 
 /** The school LMS portal ("আমার স্কুল"): school admin and school teachers of one school. */
 export default async function SchoolLayout({ children }: { children: ReactNode }) {
@@ -56,6 +57,7 @@ export default async function SchoolLayout({ children }: { children: ReactNode }
   ];
   return (
     <PortalShell storageKey="school" brand={{ title: t("home.lms"), subtitle: school?.name ?? "", icon: "schools" }} groups={groups}
+      side={<SchoolSide t={t} locale={locale} joinWaiting={joinWaiting} toMark={toMark} admin={admin} />}
       top={<ShellTop title={school?.name ?? t("home.lms")} who={`${t(admin ? "role.school_admin" : "role.school_teacher")} · ${profile.full_name ?? ""}`} locale={locale} />}>
       {children}
     </PortalShell>
