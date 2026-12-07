@@ -183,5 +183,52 @@ select pg_temp.act_as('00000000-0000-0000-0000-0000000000d6');
 select pg_temp.check((select array_agg(s ->> 'subject' order by s ->> 'subject') = array['বাংলা', 'হিসাববিজ্ঞান']
   from jsonb_array_elements(public.my_exam_results() -> 0 -> 'subjects') s), 'the student''s own result has only their papers');
 
+-- ------------------------------------------------ both ways: by hand ----
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000d2');
+insert into ids values ('new', public.save_roster_row(null, (select v from ids where k = 's9'), 10, 'ফাহিম', 'arts', array['8801711000999']));
+select pg_temp.check((select count(*) = 1 from jsonb_array_elements(public.school_roster_list((select v from ids where k = 's9'))) r
+  where r ->> 'name' = 'ফাহিম' and r ->> 'group_code' = 'arts'), 'one student can be added by hand, with a group');
+select public.save_roster_row((select v from ids where k = 'new'), (select v from ids where k = 's9'), 11, 'ফাহিম হাসান', 'commerce', '{}');
+select pg_temp.check((select count(*) = 1 from jsonb_array_elements(public.school_roster_list((select v from ids where k = 's9'))) r
+  where r ->> 'name' = 'ফাহিম হাসান' and (r ->> 'roll')::int = 11), 'a student''s name and roll can be changed by hand');
+select pg_temp.refused($$select public.save_roster_row(null, (select v from ids where k = 's9'), 1, 'দ্বিতীয় রাফি')$$, 'two students cannot share a roll');
+select pg_temp.refused($$select public.save_roster_row(null, (select v from ids where k = 's6'), 5, 'কেউ', 'science')$$, 'class 6 students get no group');
+
+-- ------------------------------------------------ both ways: from Excel ----
+select pg_temp.check((select (x ->> 'cells')::int = 3 and jsonb_array_length(x -> 'unknown_teachers') = 1 and jsonb_array_length(x -> 'missing_sections') = 1
+  from public.import_school_routine(jsonb_build_array(
+    jsonb_build_object('class', 6, 'section', 'বালক', 'weekday', 6, 'period', 1, 'subject', 'বাংলা', 'teacher', ' বাংলা  ম্যাডাম ', 'room', '১০১'),
+    jsonb_build_object('class', 6, 'section', 'বালক', 'weekday', 6, 'period', 2, 'subject', 'গণিত', 'teacher', 'অচেনা স্যার'),
+    jsonb_build_object('class', 9, 'section', 'বালক', 'weekday', 2, 'period', 1, 'subject', 'হিসাববিজ্ঞান', 'teacher', 'হিসাব স্যার', 'group', 'commerce'),
+    jsonb_build_object('class', 7, 'section', 'ক', 'weekday', 6, 'period', 1, 'subject', 'বাংলা'))) x),
+  'the routine file is placed; an unknown teacher and a missing section are reported');
+reset role;
+select pg_temp.check((select teacher_id = '00000000-0000-0000-0000-0000000000d5' from public.school_routine
+  where section_id = (select v from ids where k = 's6') and subject = 'বাংলা'), 'a teacher is found by name even with extra spaces');
+select pg_temp.check((select count(*) = 1 from public.school_routine where section_id = (select v from ids where k = 's9')),
+  'importing a section replaces its whole week');
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000d2');
+select pg_temp.check((select (x ->> 'added')::int = 2 from public.import_school_calendar(jsonb_build_array(
+  jsonb_build_object('title', 'শহীদ দিবস', 'starts', '2027-02-21', 'ends', '2027-02-21', 'kind', 'holiday'),
+  jsonb_build_object('title', 'ক্রীড়া', 'starts', '2027-01-28', 'kind', 'event'),
+  jsonb_build_object('title', 'ভুল', 'starts', '2027-03-05', 'ends', '2027-03-01'))) x), 'the calendar file adds its good lines');
+select pg_temp.check((select (x ->> 'already')::int = 1 from public.import_school_calendar(jsonb_build_array(
+  jsonb_build_object('title', 'শহীদ দিবস', 'starts', '2027-02-21'))) x), 'the same holiday is not added twice');
+insert into ids values ('x2', public.save_school_exam(null, 'বার্ষিক', date '2027-11-10', date '2027-11-20'));
+select pg_temp.check((select (x ->> 'added')::int = 3 from public.import_exam_papers((select v from ids where k = 'x2'), jsonb_build_array(
+  jsonb_build_object('class', 9, 'section', 'বালক', 'subject', 'বাংলা', 'full', 100, 'pass', 33, 'date', '2027-11-10', 'time', '10:00'),
+  jsonb_build_object('class', 9, 'section', 'বালক', 'subject', 'হিসাববিজ্ঞান', 'group', 'commerce'),
+  jsonb_build_object('class', 9, 'section', 'বালক', 'subject', 'পদার্থবিজ্ঞান', 'group', 'science'),
+  jsonb_build_object('class', 8, 'section', 'নেই', 'subject', 'বাংলা'))) x), 'the exam routine file adds the papers it can place');
+select pg_temp.check((select (x ->> 'saved')::int = 3 and jsonb_array_length(x -> 'unknown_subjects') = 1 and jsonb_array_length(x -> 'unknown_rolls') = 1
+  from public.import_exam_marks((select v from ids where k = 'x2'), (select v from ids where k = 's9'), jsonb_build_array(
+    jsonb_build_object('roll', 2, 'subject', 'বাংলা', 'marks', 70),
+    jsonb_build_object('roll', 2, 'subject', 'হিসাববিজ্ঞান', 'marks', 80),
+    jsonb_build_object('roll', 1, 'subject', 'পদার্থবিজ্ঞান', 'absent', true),
+    jsonb_build_object('roll', 1, 'subject', 'হিসাববিজ্ঞান', 'marks', 50),
+    jsonb_build_object('roll', 2, 'subject', 'চারুকলা', 'marks', 50),
+    jsonb_build_object('roll', 99, 'subject', 'বাংলা', 'marks', 50))) x),
+  'the marks file saves each student''s own papers and reports unknown subjects and rolls');
+
 \echo 'school mixed section tests PASSED'
 rollback;

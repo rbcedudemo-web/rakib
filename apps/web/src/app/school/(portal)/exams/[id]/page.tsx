@@ -1,3 +1,4 @@
+import { ImportBox } from "@/components/school/ImportBox";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { isUuid, toBanglaDigits } from "@rupshi/shared";
@@ -117,11 +118,12 @@ export default async function ExamPage({ params, searchParams }: {
                 </table>
               </div>
             )}
-            {admin && <div className="mt-4 border-t border-neutral-100 pt-4"><PaperForm examId={id} sectionId={sectionId!} mixed={mixed} /></div>}
+            {admin && <div className="mt-4 space-y-3 border-t border-neutral-100 pt-4"><PaperForm examId={id} sectionId={sectionId!} mixed={mixed} /><ImportBox kind="papers" examId={id} /></div>}
           </Panel>
 
           <Panel icon="results" title={t("school.exam.result")}
             action={marksIn ? <Link href={`/school/exams/${id}/result?section=${sectionId}`} className="text-sm font-semibold text-primary-700 underline">{t("school.exam.printResult")}</Link> : undefined}>
+            {sectionId && papers.length > 0 && <div className="mb-4"><ImportBox kind="marks" examId={id} sectionId={sectionId} /></div>}
             {!marksIn ? (
               <p className="text-sm text-neutral-600">{t("school.exam.noResult")}</p>
             ) : (

@@ -2,10 +2,11 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, FileSpreadsheet, Trash2, Upload, X } from "lucide-react";
-import { parseRoster, splitPasted, toBanglaDigits, type MessageKey, type RosterParse } from "@rupshi/shared";
+import { Check, FileSpreadsheet, Pencil, Plus, Trash2, Upload, X } from "lucide-react";
+import { formatBdPhone, parseRoster, splitPasted, toBanglaDigits, type MessageKey, type RosterParse } from "@rupshi/shared";
 import { useT } from "@/lib/i18n-client";
 import { decideSchoolJoin, deleteRosterRow, importRoster, setRosterGroup, type RosterImportResult } from "@/lib/school/foundation-actions";
+import { saveRosterRow } from "@/lib/school/import-actions";
 import { Button } from "@/components/ui";
 
 /** Excel file or copied cells -> preview -> save to the roster. */
@@ -126,5 +127,84 @@ export function RosterGroup({ id, value }: { id: string; value: string | null })
       <option value="">{t("school.group.unknown")}</option>
       {(["science", "commerce", "arts"] as const).map((g) => <option key={g} value={g}>{t(`group.${g}`)}</option>)}
     </select>
+  );
+}
+
+export interface SectionOption { id: string; class_id: number; name: string; group_code: string | null }
+export interface RosterEdit { id: string; section_id: string; roll: number; name: string; group_code: string | null; phones: string[] }
+const field = "h-11 w-full rounded-[10px] border border-neutral-300 bg-white px-3 text-base focus:border-primary-500";
+
+/** One student by hand: add a new one, or (with `row`) change one already on the list. */
+export function RosterRowForm({ sections, row }: { sections: SectionOption[]; row?: RosterEdit }) {
+  const { t, locale } = useT();
+  const num = (n: number | string) => (locale === "bn" ? toBanglaDigits(n) : String(n));
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [section, setSection] = useState(row?.section_id ?? sections[0]?.id ?? "");
+  const [roll, setRoll] = useState(row ? String(row.roll) : "");
+  const [name, setName] = useState(row?.name ?? "");
+  const [group, setGroup] = useState(row?.group_code ?? "");
+  const [phones, setPhones] = useState<string[]>(() => [0, 1, 2].map((i) => (row?.phones[i] ? formatBdPhone(row.phones[i]!) : "")));
+  const [err, setErr] = useState<MessageKey | null>(null);
+  const [pending, start] = useTransition();
+  const sec = sections.find((x) => x.id === section);
+  const takesGroups = !!sec && sec.class_id >= 9 && !sec.group_code;
+
+  if (!open)
+    return row ? (
+      <button type="button" onClick={() => setOpen(true)} aria-label={t("school.roster.edit")} title={t("school.roster.edit")}
+        className="flex h-8 w-8 items-center justify-center rounded-lg text-neutral-500 hover:bg-primary-50 hover:text-primary-700"><Pencil className="h-4 w-4" /></button>
+    ) : (
+      <Button type="button" onClick={() => setOpen(true)} disabled={sections.length === 0}><Plus aria-hidden="true" className="h-4 w-4" />{t("school.roster.addOne")}</Button>
+    );
+
+  const save = () => start(async () => {
+    setErr(null);
+    const r = await saveRosterRow({ id: row?.id ?? null, sectionId: section, roll: Number(roll.replace(/[০-৯]/g, (d) => String("০১২৩৪৫৬৭৮৯".indexOf(d)))), name: name.trim(),
+      group: takesGroups ? group || null : null, phones });
+    if (!r.ok) return setErr(r.error);
+    setOpen(false);
+    if (!row) { setRoll(""); setName(""); setGroup(""); setPhones(["", "", ""]); }
+    router.refresh();
+  });
+
+  const form = (
+    <div className="space-y-3 rounded-[14px] border border-primary-200 bg-white p-4 text-left shadow-sm">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="font-bold text-neutral-900">{t(row ? "school.roster.edit" : "school.roster.addOne")}</h3>
+        <button type="button" onClick={() => setOpen(false)} aria-label={t("shell.close")} className="flex h-9 w-9 items-center justify-center rounded-lg hover:bg-neutral-100"><X className="h-5 w-5" /></button>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <label className="block text-sm font-semibold text-neutral-800">{t("school.roster.col.class")}
+          <select value={section} onChange={(e) => setSection(e.target.value)} className={`mt-1 ${field}`}>
+            {sections.map((x) => <option key={x.id} value={x.id}>{t("class.label")} {num(x.class_id)} · {x.name}</option>)}
+          </select></label>
+        <label className="block text-sm font-semibold text-neutral-800">{t("school.roster.col.roll")}
+          <input value={roll} onChange={(e) => setRoll(e.target.value)} inputMode="numeric" className={`mt-1 ${field}`} /></label>
+        <label className="block text-sm font-semibold text-neutral-800 lg:col-span-2">{t("school.roster.col.name")}
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} className={`mt-1 ${field}`} /></label>
+        {takesGroups && (
+          <label className="block text-sm font-semibold text-neutral-800">{t("school.group")}
+            <select value={group} onChange={(e) => setGroup(e.target.value)} className={`mt-1 ${field}`}>
+              <option value="">{t("school.group.unknown")}</option>
+              {(["science", "commerce", "arts"] as const).map((g) => <option key={g} value={g}>{t(`group.${g}`)}</option>)}
+            </select></label>
+        )}
+        {phones.map((ph, i) => (
+          <label key={i} className="block text-sm font-semibold text-neutral-800">{t("school.roster.phoneN", { n: num(i + 1) })}
+            <input value={ph} onChange={(e) => setPhones(phones.map((x, j) => (j === i ? e.target.value : x)))} inputMode="tel" placeholder="01XXXXXXXXX" className={`mt-1 ${field}`} /></label>
+        ))}
+      </div>
+      <p className="text-xs text-neutral-500">{t(row ? "school.roster.editNote" : "school.roster.addNote")}</p>
+      {err && <p role="alert" className="text-sm text-accent-700">{t(err)}</p>}
+      <Button type="button" disabled={pending || !section || !roll.trim() || !name.trim()} onClick={save}><Check aria-hidden="true" className="h-4 w-4" />{t("school.import.save")}</Button>
+    </div>
+  );
+  if (!row) return form;
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-neutral-900/40 p-4 pt-20" role="dialog" aria-modal="true"
+      onClick={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
+      <div className="w-full max-w-3xl">{form}</div>
+    </div>
   );
 }

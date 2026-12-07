@@ -1,3 +1,4 @@
+import { ImportBox } from "@/components/school/ImportBox";
 import { toBanglaDigits, type MessageKey } from "@rupshi/shared";
 import { getT } from "@/lib/i18n-server";
 import { createClient, getSession } from "@/lib/supabase/server";
@@ -28,7 +29,7 @@ export default async function CalendarPage() {
   return (
     <main className="space-y-5">
       <PageTitle icon="calendar" title={t("school.nav.calendar")} note={t("school.cal.note")} />
-      {admin && <Panel icon="calendar" title={t("school.cal.add")}><CalendarForm /></Panel>}
+      {admin && <Panel icon="calendar" title={t("school.cal.add")}><CalendarForm /><div className="mt-4 border-t border-neutral-100 pt-4"><ImportBox kind="calendar" /></div></Panel>}
       <Panel icon="today" title={t("school.cal.title")}>
         {list.length === 0 ? (
           <p className="text-sm text-neutral-600">{t("school.cal.none")}</p>

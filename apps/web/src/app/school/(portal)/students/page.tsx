@@ -7,7 +7,7 @@ import { Badge, Card } from "@/components/ui";
 import { DownloadButtons } from "@/components/reports/StudentReport";
 import { PageTitle } from "@/components/shell/PortalShell";
 import { cn } from "@/lib/cn";
-import { JoinDecision, RosterDelete, RosterGroup, RosterImport } from "./StudentForms";
+import { JoinDecision, RosterDelete, RosterGroup, RosterImport, RosterRowForm, type SectionOption } from "./StudentForms";
 
 export const metadata = { title: "Students" };
 
@@ -54,15 +54,18 @@ async function ListTab({ section, admin }: { section?: string; admin: boolean })
   const { t, locale } = await getT();
   const num = (n: number | string) => (locale === "bn" ? toBanglaDigits(n) : String(n));
   const supabase = await createClient();
-  const { data } = await supabase.rpc("school_roster_list");
+  const [{ data }, { data: setup }] = await Promise.all([supabase.rpc("school_roster_list"), admin ? supabase.rpc("school_setup") : Promise.resolve({ data: null })]);
   const all = (data ?? []) as RosterRow[];
+  const allSections = ((setup as { sections?: SectionOption[] } | null)?.sections ?? []).map((x) => ({ id: x.id, class_id: x.class_id, name: x.name, group_code: x.group_code }));
+  const addBox = admin && allSections.length > 0 ? <RosterRowForm sections={allSections} /> : null;
   const sections = [...new Map(all.map((r) => [r.section_id, { id: r.section_id, label: `${num(r.class_id)} ${r.section}` }])).values()];
   const rows = section ? all.filter((r) => r.section_id === section) : all;
   const withGroup = rows.some((r) => r.class_id >= 9);
   const linked = rows.filter((r) => r.student_id).length;
-  if (all.length === 0) return <Card className="text-neutral-600">{t(admin ? "school.roster.emptyAdmin" : "school.roster.empty")}</Card>;
+  if (all.length === 0) return <div className="space-y-3"><Card className="text-neutral-600">{t(admin ? "school.roster.emptyAdmin" : "school.roster.empty")}</Card>{addBox}</div>;
   return (
     <div className="space-y-3">
+      {addBox}
       <div className="flex flex-wrap items-center gap-2">
         <Link href="/school/students?tab=list" className={cn("rounded-full px-3 py-1 text-sm font-semibold", !section ? "bg-primary-600 text-white" : "bg-white text-neutral-700 ring-1 ring-neutral-200")}>{t("school.roster.all")}</Link>
         {sections.map((s) => (
@@ -93,7 +96,7 @@ async function ListTab({ section, admin }: { section?: string; admin: boolean })
                 <td className="px-3 py-2 text-neutral-600">{r.school_code}</td>
                 {admin && <td className="px-3 py-2 text-neutral-600">{r.phones.map((p) => formatBdPhone(p)).join(", ")}</td>}
                 <td className="px-3 py-2">{r.student_id ? <Badge tone="green">{t("school.roster.linked")}{r.student_code ? ` · ${r.student_code}` : ""}</Badge> : <Badge tone="gray">{t("school.roster.notYet")}</Badge>}</td>
-                {admin && <td className="px-2 py-1"><RosterDelete id={r.id} /></td>}
+                {admin && <td className="px-2 py-1"><span className="flex items-center gap-1"><RosterRowForm sections={allSections} row={{ id: r.id, section_id: r.section_id, roll: r.roll, name: r.name, group_code: r.group_code, phones: r.phones }} /><RosterDelete id={r.id} /></span></td>}
               </tr>
             ))}
           </tbody>

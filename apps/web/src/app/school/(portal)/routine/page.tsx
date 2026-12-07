@@ -1,3 +1,4 @@
+import { ImportBox } from "@/components/school/ImportBox";
 import Link from "next/link";
 import { toBanglaDigits, dhakaDay, type MessageKey } from "@rupshi/shared";
 import { getT } from "@/lib/i18n-server";
@@ -78,6 +79,7 @@ export default async function RoutinePage({ searchParams }: { searchParams: Prom
         </Panel>
       )}
 
+      {admin && <div><ImportBox kind="routine" /></div>}
       {admin && <Panel icon="progress" title={t("school.periods.title")}><PeriodsForm periods={week.periods} /></Panel>}
     </main>
   );
