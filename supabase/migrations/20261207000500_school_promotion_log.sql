@@ -183,3 +183,33 @@ begin
     execute format('grant execute on function %s to authenticated, service_role', f);
   end loop;
 end $$;
+
+-- ------------------------------------------- RBC admin: how each school uses it ----
+-- The same list as before, plus exams, today's attendance and the last change.
+create or replace function public.admin_schools()
+returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare v jsonb; v_today date := (now() at time zone 'Asia/Dhaka')::date;
+begin
+  if not public.is_admin() then raise exception 'admin only' using errcode = '42501'; end if;
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'id', s.id, 'name', s.name, 'district', s.district, 'is_registered', s.is_registered, 'code', s.code,
+           'students', (select count(*) from public.profiles p where p.school_id = s.id and p.role::text = 'student'),
+           'teachers', (select count(*) from public.profiles p where p.school_id = s.id and p.role::text = 'school_teacher'),
+           'homework', (select count(*) from public.homework h where h.school_id = s.id),
+           'year', (select y.name from public.school_years y where y.school_id = s.id and y.is_current),
+           'sections', (select count(*) from public.school_sections c join public.school_years y on y.id = c.year_id and y.is_current where c.school_id = s.id),
+           'roster', (select count(*) from public.school_roster r join public.school_sections c on c.id = r.section_id
+                        join public.school_years y on y.id = c.year_id and y.is_current where r.school_id = s.id),
+           'matched', (select count(*) from public.school_roster r join public.school_sections c on c.id = r.section_id
+                        join public.school_years y on y.id = c.year_id and y.is_current where r.school_id = s.id and r.student_id is not null),
+           'pending', (select count(*) from public.school_join_requests j where j.school_id = s.id and j.status = 'pending'),
+           'exams', (select count(*) from public.school_exams e join public.school_years y on y.id = e.year_id and y.is_current where e.school_id = s.id),
+           'att_taken', (select count(distinct a.section_id) from public.school_attendance a where a.school_id = s.id and a.on_date = v_today),
+           'last_change', (select max(l.at) from public.school_change_log l where l.school_id = s.id),
+           'admins', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', p.full_name, 'phone', p.phone, 'active', p.is_active) order by p.full_name), '[]'::jsonb)
+                        from public.profiles p where p.school_id = s.id and p.role::text = 'school_admin')
+         ) order by s.name), '[]'::jsonb) into v
+    from public.schools s;
+  return v;
+end $$;

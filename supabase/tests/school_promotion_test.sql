@@ -85,5 +85,9 @@ select pg_temp.check((select count(*) = 0 from jsonb_array_elements(public.schoo
 select pg_temp.check((select (l ->> 'action') = 'promote' from jsonb_array_elements(public.school_change_log_list()) l limit 1),
   'the promotion is one line in the log, not one per student');
 
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000b1');
+select pg_temp.check((select (s ->> 'last_change') is not null and (s ->> 'year') = '2028' and (s ->> 'exams')::int = 0
+  from jsonb_array_elements(public.admin_schools()) s where s ->> 'name' = 'প্রমোশন স্কুল'), 'RBC admin sees the new year and the school''s last change');
+
 \echo 'school promotion tests PASSED'
 rollback;

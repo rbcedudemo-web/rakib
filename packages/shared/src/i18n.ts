@@ -1565,6 +1565,8 @@ const bn = {
   "school.print.year": "শিক্ষাবর্ষ",
   "school.print.none": "এই শাখায় শিক্ষার্থী নেই।",
   "school.error.promoteYear": "নতুন বছরের নাম বা তারিখ ঠিক নেই (নামটা আগে ব্যবহার হয়ে থাকতে পারে)।",
+  "school.admin.use": "পরীক্ষা: {exams} · আজ হাজিরা নেওয়া হয়েছে: {taken}/{sections} শাখা",
+  "school.admin.lastChange": "শেষ পরিবর্তন: {when}",
 } as const;
 
 export type MessageKey = keyof typeof bn;
@@ -3132,6 +3134,8 @@ const en: Record<MessageKey, string> = {
   "school.print.year": "Year",
   "school.print.none": "No students in this section.",
   "school.error.promoteYear": "The new year's name or dates are not right (the name may be used already).",
+  "school.admin.use": "Exams: {exams} · Attendance taken today: {taken}/{sections} sections",
+  "school.admin.lastChange": "Last change: {when}",
 };
 
 export const messages: Record<Locale, Record<MessageKey, string>> = { bn, en };
