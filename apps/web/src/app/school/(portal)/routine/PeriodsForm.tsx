@@ -11,7 +11,7 @@ import { Button } from "@/components/ui";
 const input = "h-11 w-full rounded-[10px] border border-neutral-300 bg-white px-2 text-base focus:border-primary-500";
 const hhmm = (t: string) => t.slice(0, 5);
 
-/** The school's period times (the rows of the routine grid). */
+/** The school's period times (the rows of the routine grid). The page gives it a key made of the periods, so it starts afresh when they change on the server. */
 export function PeriodsForm({ periods }: { periods: { id: string; number: number; starts_at: string; ends_at: string; is_break: boolean; name: string | null }[] }) {
   const { t, locale } = useT();
   const num = (n: number) => (locale === "bn" ? toBanglaDigits(n) : String(n));
