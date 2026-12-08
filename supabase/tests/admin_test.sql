@@ -88,6 +88,10 @@ select pg_temp.refused($$select public.admin_save_settings('{"subjects_paid": "y
 select pg_temp.refused($$select public.admin_save_settings('{"hms_template_id": "x"}')$$, 'other settings cannot be changed here');
 select pg_temp.refused($$select public.admin_save_settings('{"tutor_daily_limit": 10, "max_devices": 0}')$$, 'one wrong value saves nothing');
 select pg_temp.check((select public.setting_int('tutor_daily_limit', 0) = 40), 'still 40 after the refused save');
+select pg_temp.check((select public.admin_settings() -> 'settings' @> '[{"key":"invite_only","value":false}]'), 'invite only is a setting, off at first');
+select public.admin_save_settings('{"invite_only": true}');
+reset role;
+select pg_temp.check((select value = 'true'::jsonb from public.settings where key = 'invite_only'), 'admin switches invite only on');
 select public.admin_save_settings('{}', (select jsonb_object_agg(id::text, 350) from public.packages where service = 'live'));
 select pg_temp.check((select bool_and(price_bdt = 350) from public.packages where service = 'live'), 'admin changes a package price');
 select pg_temp.refused($$select public.admin_save_settings('{}', '{"00000000-0000-0000-0000-000000000000": 10}')$$, 'unknown package refused');

@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { Badge, Button, Card } from "@/components/ui";
 import { DownloadButtons } from "@/components/reports/StudentReport";
 import { studentFilter, studentQuery, type AdminStudentRow } from "@/lib/admin/students";
-import { ClearDevices, StudentActive } from "./StudentForms";
+import { AddStudentLogin, ClearDevices, StudentActive } from "./StudentForms";
 
 export const metadata = { title: "Students" };
 export const dynamic = "force-dynamic";
@@ -30,6 +30,12 @@ export default async function AdminStudentsPage({ searchParams }: { searchParams
         <h1 className="text-2xl font-bold text-neutral-900 sm:text-3xl">{t("admin.students.title")}</h1>
         <p className="mt-1 max-w-3xl text-sm text-neutral-600">{t("admin.students.note")}</p>
       </div>
+
+      <Card className="space-y-3">
+        <h2 className="font-bold text-neutral-900">{t("admin.students.add.title")}</h2>
+        <p className="text-sm text-neutral-600">{t("admin.students.add.note")}</p>
+        <AddStudentLogin />
+      </Card>
 
       <Card className="space-y-3">
         <form method="get" className="flex flex-wrap items-end gap-2">

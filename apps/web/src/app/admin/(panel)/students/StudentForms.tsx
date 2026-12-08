@@ -4,7 +4,9 @@ import { useState, useTransition } from "react";
 import { toBanglaDigits } from "@rupshi/shared";
 import { useT } from "@/lib/i18n-client";
 import { cn } from "@/lib/cn";
-import { clearStudentDevices, setStudentActive } from "@/lib/admin/students-actions";
+import { addStudentLogin, clearStudentDevices, setStudentActive } from "@/lib/admin/students-actions";
+import { useRouter } from "next/navigation";
+import { Button } from "@/components/ui";
 
 /** On/off switch for a student's account. Off: cannot sign in, signed out everywhere. */
 export function StudentActive({ studentId, active }: { studentId: string; active: boolean }) {
@@ -42,5 +44,37 @@ export function ClearDevices({ studentId, count }: { studentId: string; count: n
       </button>
       {msg && <span role="status" className="text-xs text-accent-700">{msg}</span>}
     </span>
+  );
+}
+
+/** Investor demo: make a student login by hand (name, mobile or email, password). */
+export function AddStudentLogin() {
+  const { t } = useT();
+  const router = useRouter();
+  const [name, setName] = useState("");
+  const [id, setId] = useState("");
+  const [password, setPassword] = useState("");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pending, start] = useTransition();
+  const input = "min-h-11 w-full rounded-[10px] border border-neutral-300 bg-white px-3 text-base focus:border-primary-600 focus:outline-none";
+  return (
+    <form className="grid gap-2 sm:grid-cols-[1.2fr_1fr_1fr_auto] sm:items-end" onSubmit={(e) => {
+      e.preventDefault(); setMsg(null);
+      start(async () => {
+        const r = await addStudentLogin({ name, id, password });
+        if (!r.ok) return setMsg({ ok: false, text: t(r.error) });
+        setMsg({ ok: true, text: t("admin.students.add.done", { id }) });
+        setName(""); setId(""); setPassword(""); router.refresh();
+      });
+    }}>
+      <label className="text-sm font-semibold text-neutral-700"><span className="mb-1 block">{t("admin.students.add.name")}</span>
+        <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} className={input} /></label>
+      <label className="text-sm font-semibold text-neutral-700"><span className="mb-1 block">{t("admin.students.add.id")}</span>
+        <input value={id} onChange={(e) => setId(e.target.value)} required maxLength={120} inputMode="email" autoComplete="off" className={input} /></label>
+      <label className="text-sm font-semibold text-neutral-700"><span className="mb-1 block">{t("admin.students.add.password")}</span>
+        <input value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} maxLength={72} autoComplete="new-password" className={input} /></label>
+      <Button type="submit" disabled={pending}>{t("admin.students.add.submit")}</Button>
+      {msg && <p role={msg.ok ? "status" : "alert"} className={cn("text-sm sm:col-span-4", msg.ok ? "text-primary-700" : "text-accent-700")}>{msg.text}</p>}
+    </form>
   );
 }

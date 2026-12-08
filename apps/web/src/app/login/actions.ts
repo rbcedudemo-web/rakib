@@ -152,6 +152,9 @@ export async function loginAction(prev: LoginState, form: FormData): Promise<Log
       if (wrongPage) return { mode, step: "id", id: rawId, error: wrongPage };
       if (account && !account.is_active) return { mode, step: "id", id: rawId, error: "login.error.inactive" };
       if (!account) {
+        // Investor demo: with "invite only" on, only accounts an admin made can sign in.
+        const { data: inv } = await admin.from("settings").select("value").eq("key", "invite_only").maybeSingle<{ value: unknown }>();
+        if (inv?.value === true || inv?.value === "true") return { mode, step: "id", id: rawId, error: "login.error.inviteOnly" };
         // A new number or email always becomes a student. Teachers and admins are added by an admin.
         const { data, error } = await admin.auth.admin.createUser({
           ...(id.kind === "phone" ? { phone: id.value, phone_confirm: true, email: internalEmailFor(id.value) } : { email: id.value }),

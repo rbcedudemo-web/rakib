@@ -17,6 +17,8 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: { default: translate(locale, "app.name"), template: `%s · ${translate(locale, "app.org")}` },
     description: translate(locale, "app.tagline"),
+    // investor demo: keep the site out of Google and other search engines
+    robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
   };
 }
 

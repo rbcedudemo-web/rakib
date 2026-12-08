@@ -89,7 +89,7 @@ export default async function StudentHome() {
         <div className="mt-4 rounded-xl bg-white px-3 py-2"><DateStrip locale={locale} /></div>
       </section>
 
-      <section className="grid gap-3 sm:grid-cols-2" aria-label={t("home.cards")}>
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2" aria-label={t("home.cards")}>
         {liveButtons.map(({ service, label }) => {
           const member = isMember(service);
           const next = nextOf(service);
