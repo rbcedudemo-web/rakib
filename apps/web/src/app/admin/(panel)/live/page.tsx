@@ -3,6 +3,8 @@ import { getT } from "@/lib/i18n-server";
 import { createClient } from "@/lib/supabase/server";
 import { Badge, ButtonLink, Card } from "@/components/ui";
 import { liveConfigured } from "@/lib/live/livekit";
+import { AdminBulk, BulkBar, BulkCheck } from "@/components/admin/AdminBulk";
+import { NewToggle } from "@/components/admin/ListTools";
 import { LiveForm, LiveRowActions, type LiveRow, type TeacherOption } from "./LiveForms";
 
 export const metadata = { title: "Live classes" };
@@ -28,15 +30,17 @@ export default async function AdminLivePage() {
         <p className="mt-1 text-sm text-neutral-600">{t("live.admin.intro")}</p>
       </div>
       {!liveConfigured() && <Card className="border border-accent-200 bg-accent-50 text-sm font-semibold text-accent-700">{t("live.admin.noService")}</Card>}
-      <Card className="space-y-3">
-        <h2 className="text-lg font-bold text-neutral-900">{t("live.admin.new")}</h2>
+      <NewToggle label={t("live.admin.new")}>
         <LiveForm teachers={teachers} />
-      </Card>
-      <ul className="space-y-3">
+      </NewToggle>
+      <AdminBulk kind="live" ids={rows.map((r) => r.id)}>
+      <BulkBar />
+      <ul className="mt-3 space-y-3">
         {rows.map((r) => (
           <li key={r.id}>
             <Card className="space-y-2">
               <div className="flex flex-wrap items-center gap-2">
+                <BulkCheck id={r.id} label={r.title} />
                 <Badge tone={r.kind === "live" ? "green" : "amber"}>{kindLabel(r.kind)}</Badge>
                 <span className="text-xs text-neutral-500">{r.class_id ? t("live.forClass", { n: num(r.class_id) }) : t("live.allClasses")}</span>
               </div>
@@ -52,6 +56,7 @@ export default async function AdminLivePage() {
         ))}
         {!rows.length && <li className="text-sm text-neutral-500">{t("live.none")}</li>}
       </ul>
+      </AdminBulk>
     </main>
   );
 }

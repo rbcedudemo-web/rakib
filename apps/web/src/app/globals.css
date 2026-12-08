@@ -48,3 +48,9 @@
 @media print {
   .shell-aside, .shell-top, .shell-side { display: none !important; }
 }
+
+/* Portal pages have their own full-height menu and top bar: hide the public site header and footer there. */
+body:has(.shell-root) .site-header,
+body:has(.shell-root) .site-footer {
+  display: none;
+}

@@ -3,6 +3,7 @@ import { getT } from "@/lib/i18n-server";
 import { createClient } from "@/lib/supabase/server";
 import { Badge, Card } from "@/components/ui";
 import { PageTitle } from "@/components/shell/PortalShell";
+import { AdminBulk, BulkBar, BulkCheck } from "@/components/admin/AdminBulk";
 import { AccountActive, AddAccount, SchoolCodeForm, SchoolForm } from "./SchoolForms";
 
 export const metadata = { title: "Schools" };
@@ -30,14 +31,19 @@ export default async function SchoolsPage() {
       {rows.length === 0 ? (
         <Card className="text-neutral-600">{t("school.admin.empty")}</Card>
       ) : (
-        <ul className="space-y-3">
+        <AdminBulk kind="schools" ids={rows.map((s) => s.id)}>
+        <BulkBar warn="admin.bulk.schoolWarn" />
+        <ul className="mt-3 space-y-3">
           {rows.map((s) => (
             <li key={s.id}>
               <Card className="space-y-3">
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <h2 className="text-lg font-bold text-neutral-900">{s.name}</h2>
-                    {s.district && <p className="text-sm text-neutral-600">{s.district}</p>}
+                  <div className="flex items-start gap-3">
+                    <span className="pt-1"><BulkCheck id={s.id} label={s.name} /></span>
+                    <div>
+                      <h2 className="text-lg font-bold text-neutral-900">{s.name}</h2>
+                      {s.district && <p className="text-sm text-neutral-600">{s.district}</p>}
+                    </div>
                   </div>
                   <span className="flex items-center gap-2">
                     {s.is_registered ? <Badge tone="green">{t("school.admin.onLms")}</Badge> : <Badge tone="gray">{t("home.lmsUnregistered")}</Badge>}
@@ -77,6 +83,7 @@ export default async function SchoolsPage() {
             </li>
           ))}
         </ul>
+        </AdminBulk>
       )}
     </main>
   );

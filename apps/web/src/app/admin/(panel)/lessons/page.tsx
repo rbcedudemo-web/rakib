@@ -6,6 +6,7 @@ import { getT } from "@/lib/i18n-server";
 import { createClient } from "@/lib/supabase/server";
 import { subjectName, type SubjectRow } from "@/lib/admin/catalog";
 import { Badge, ButtonLink, Card } from "@/components/ui";
+import { AdminBulk, BulkBar, BulkCheck } from "@/components/admin/AdminBulk";
 import { LessonRowActions } from "./LessonRowActions";
 
 export const metadata = { title: "Video Upload" };
@@ -110,7 +111,9 @@ export default async function LessonsPage({ searchParams }: { searchParams: Prom
         </Card>
       )}
 
+      <AdminBulk kind="lessons" ids={withLessons.flatMap((s) => (bySubject.get(s.id) ?? []).map((l) => l.id))}>
       <div className="mt-6 space-y-6">
+        <BulkBar actions={["on", "off", "delete"]} onLabel="admin.bulk.publish" offLabel="admin.bulk.unpublish" warn="admin.bulk.lessonWarn" />
         {withLessons.map((s) => {
           const list = bySubject.get(s.id) ?? [];
           return (
@@ -124,7 +127,8 @@ export default async function LessonsPage({ searchParams }: { searchParams: Prom
                 <ol className="divide-y divide-neutral-200 overflow-hidden rounded-card border border-neutral-200 bg-white">
                   {list.map((l, i) => (
                     <li key={l.id} className="flex flex-col gap-3 p-4 md:flex-row md:items-center">
-                      <div className="flex min-w-0 flex-1 gap-3">
+                      <div className="flex min-w-0 flex-1 items-start gap-3">
+                        <span className="pt-2"><BulkCheck id={l.id} label={l.title} /></span>
                         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary-50 text-sm font-bold text-primary-700">
                           {num(l.sequence)}
                         </span>
@@ -161,6 +165,7 @@ export default async function LessonsPage({ searchParams }: { searchParams: Prom
           );
         })}
       </div>
+      </AdminBulk>
     </main>
   );
 }

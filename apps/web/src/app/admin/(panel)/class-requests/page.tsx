@@ -4,6 +4,7 @@ import { getT } from "@/lib/i18n-server";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/cn";
 import { Badge, Card } from "@/components/ui";
+import { AdminBulk, BulkBar, BulkCheck } from "@/components/admin/AdminBulk";
 import { DecideButtons } from "./DecideButtons";
 
 export const metadata = { title: "Class change requests" };
@@ -39,14 +40,19 @@ export default async function ClassRequestsPage({ searchParams }: { searchParams
         <p className="mt-1 text-sm text-neutral-600">{t("classReq.intro")}</p>
       </div>
       <div className="flex gap-2">{tabLink("pending", "classReq.pending")}{tabLink("decided", "classReq.decided")}</div>
-      <ul className="space-y-3">
+      <AdminBulk kind="class_requests" ids={rows.map((r) => r.id)}>
+      <BulkBar />
+      <ul className="mt-3 space-y-3">
         {rows.map((r) => (
           <li key={r.id}>
             <Card className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
+                <div className="flex items-start gap-3">
+                  <span className="pt-0.5"><BulkCheck id={r.id} label={r.student_name ?? undefined} /></span>
+                  <div>
                   <div className="font-bold text-neutral-900">{r.student_name || "?"}</div>
                   <div className="text-xs text-neutral-500">{[r.student_code, r.phone].filter(Boolean).join(" · ")}</div>
+                  </div>
                 </div>
                 {r.status !== "pending" && (
                   <Badge tone={r.status === "approved" ? "green" : "red"}>{t(r.status === "approved" ? "classReq.approved" : "classReq.rejected")}</Badge>
@@ -67,6 +73,7 @@ export default async function ClassRequestsPage({ searchParams }: { searchParams
         ))}
         {!rows.length && <li className="text-sm text-neutral-500">{t(tab === "pending" ? "classReq.none" : "classReq.noneDecided")}</li>}
       </ul>
+      </AdminBulk>
     </main>
   );
 }

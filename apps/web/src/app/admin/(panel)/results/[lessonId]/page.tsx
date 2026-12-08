@@ -7,7 +7,7 @@ export const metadata = { title: "Lesson results" };
 export default async function AdminLessonResultsPage({ params }: { params: Promise<{ lessonId: string }> }) {
   const { lessonId } = await params;
   if (!isUuid(lessonId)) notFound();
-  const body = await LessonResults({ lessonId, backPath: "/admin/results" });
+  const body = await LessonResults({ lessonId, backPath: "/admin/results", bulk: true });
   if (!body) notFound();
   return <main>{body}</main>;
 }

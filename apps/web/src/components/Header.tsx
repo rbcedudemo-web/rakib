@@ -77,7 +77,7 @@ function MenuWithChildren({ item, pathname }: { item: NavItem; pathname: string 
   );
 }
 
-function ProfileMenu({ user }: { user: HeaderUser }) {
+export function ProfileMenu({ user }: { user: HeaderUser }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
   const ref = useOutsideClose(open, () => setOpen(false));

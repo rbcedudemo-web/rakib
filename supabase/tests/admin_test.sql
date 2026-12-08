@@ -99,6 +99,37 @@ select pg_temp.refused($$select public.admin_save_settings('{}', (select jsonb_o
 select pg_temp.act_as('00000000-0000-0000-0000-0000000000f2');
 select pg_temp.check((select (public.my_packages() ->> 'subjects_price')::int = 250), 'students see the new price');
 
+-- admin tidy (8 Dec): menu numbers, dashboard, and deleting a student keeps the school's records
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000f1');
+select pg_temp.check((select public.admin_badges() ? 'tutor' and public.admin_badges() ? 'messages'), 'admin reads the menu numbers');
+select pg_temp.check((select (public.admin_dashboard() ->> 'students')::int >= 2 and jsonb_typeof(public.admin_dashboard() -> 'recent') = 'array'), 'admin reads the dashboard');
+select pg_temp.check((select (public.admin_dashboard() ->> 'students_today')::int >= 2), 'students who joined today are counted');
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000f2');
+select pg_temp.refused($$select public.admin_dashboard()$$, 'a student cannot read the admin dashboard');
+select pg_temp.refused($$select public.admin_badges()$$, 'or the menu numbers');
+reset role;
+insert into public.schools (id, name) values ('00000000-0000-0000-0000-00000000a5c1', 'টেস্ট স্কুল');
+insert into public.school_years (id, school_id, name, starts_on, ends_on, is_current)
+  values ('00000000-0000-0000-0000-00000000a5c2', '00000000-0000-0000-0000-00000000a5c1', '2027', '2027-01-01', '2027-12-31', true);
+insert into public.school_sections (id, school_id, year_id, class_id, name, group_code)
+  values ('00000000-0000-0000-0000-00000000a5c3', '00000000-0000-0000-0000-00000000a5c1', '00000000-0000-0000-0000-00000000a5c2', 9, 'ক', 'science');
+insert into public.school_roster (id, school_id, section_id, roll, name, school_code, student_id)
+  values ('00000000-0000-0000-0000-00000000a5c4', '00000000-0000-0000-0000-00000000a5c1', '00000000-0000-0000-0000-00000000a5c3', 1, 'তানিয়া', 'T-1', '00000000-0000-0000-0000-0000000000f2');
+insert into public.homework (id, school_id, class_id, subject, title, due_at)
+  values ('00000000-0000-0000-0000-00000000a5c5', '00000000-0000-0000-0000-00000000a5c1', 9, 'বাংলা', 'রচনা', now() + interval '1 day');
+insert into public.homework_submissions (homework_id, student_id, answer_text, marks)
+  values ('00000000-0000-0000-0000-00000000a5c5', '00000000-0000-0000-0000-0000000000f2', 'উত্তর', 8);
+select pg_temp.check((select count(*) = 1 from public.subscriptions where student_id = '00000000-0000-0000-0000-0000000000f2'), 'the student has an RBC package before delete');
+-- the admin deletes with the service key: no signed-in user
+select set_config('request.jwt.claims', '', true);
+delete from auth.users where id = '00000000-0000-0000-0000-0000000000f2';
+select pg_temp.check((select not exists (select 1 from public.profiles where id = '00000000-0000-0000-0000-0000000000f2')), 'deleting the login removes the profile');
+select pg_temp.check((select not exists (select 1 from public.subscriptions where student_id = '00000000-0000-0000-0000-0000000000f2')), 'and the RBC packages');
+select pg_temp.check((select student_id is null from public.school_roster where id = '00000000-0000-0000-0000-00000000a5c4'), 'the school roster line stays, unlinked');
+select pg_temp.check((select roster_id = '00000000-0000-0000-0000-00000000a5c4' and student_id is null and marks = 8
+  from public.homework_submissions where homework_id = '00000000-0000-0000-0000-00000000a5c5'), 'the school homework answer and marks stay, tied to the roster line');
+select pg_temp.check((select confdeltype = 'n' from pg_constraint where conname = 'mark_changes_changed_by_fkey'), 'a teacher who changed marks can be deleted (history kept)');
+
 reset role;
 rollback;
 \echo ALL ADMIN TESTS PASSED
