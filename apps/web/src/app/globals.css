@@ -6,6 +6,11 @@
   html {
     -webkit-text-size-adjust: 100%;
   }
+  /* A grid item never grows wider than its column: long text (truncate, nowrap
+     badges) shrinks instead of pushing the page past the phone's edge. */
+  .grid > * {
+    min-width: 0;
+  }
   body {
     @apply bg-neutral-50 text-neutral-800 antialiased;
     /* Bangla script needs more line height than Latin. */
