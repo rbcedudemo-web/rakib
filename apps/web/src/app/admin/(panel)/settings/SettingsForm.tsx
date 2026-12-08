@@ -9,6 +9,7 @@ import type { PackageRow, SettingRow } from "@/lib/admin/students";
 import { saveSettings } from "@/lib/admin/students-actions";
 
 const SECTIONS: { title: MessageKey; keys: string[]; packages?: boolean; warning?: MessageKey }[] = [
+  { title: "admin.settings.section.access", keys: ["invite_only"] },
   { title: "admin.settings.section.packages", keys: ["subjects_paid", "subjects_price_bdt"], packages: true },
   { title: "admin.settings.section.limits", keys: ["exam_attempts_per_day", "tutor_daily_limit", "max_devices"] },
   { title: "admin.settings.section.lessons", keys: ["unlock_percent", "default_mcq_count", "default_written_count", "default_exam_minutes", "max_answer_images"] },

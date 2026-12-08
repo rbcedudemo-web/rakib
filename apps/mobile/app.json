@@ -7,7 +7,9 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "scheme": "rupshi",
-    "platforms": ["android"],
+    "platforms": [
+      "android"
+    ],
     "android": {
       "package": "com.ruposhibangla.dureshikkhon",
       "versionCode": 1,
@@ -15,7 +17,13 @@
         "backgroundColor": "#006a4e",
         "foregroundImage": "./assets/android-icon-foreground.png"
       },
-      "permissions": ["CAMERA", "INTERNET", "ACCESS_NETWORK_STATE"],
+      "permissions": [
+        "CAMERA",
+        "RECORD_AUDIO",
+        "MODIFY_AUDIO_SETTINGS",
+        "INTERNET",
+        "ACCESS_NETWORK_STATE"
+      ],
       "predictiveBackGestureEnabled": false
     },
     "plugins": [
@@ -29,7 +37,7 @@
       ]
     ],
     "extra": {
-      "siteUrl": "https://rakib-azure.vercel.app",
+      "siteUrl": "https://app.durshikkhon.com",
       "startPath": "/me"
     }
   }

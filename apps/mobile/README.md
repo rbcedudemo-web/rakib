@@ -1,6 +1,6 @@
 # Android app (stage D7)
 
-Expo app that opens the student portal (https://rakib-azure.vercel.app) in a native
+Expo app that opens the student portal (https://app.durshikkhon.com) in a native
 shell: same accounts, lessons, exams and results as the website, plus a splash screen,
 the Android back button, camera access for answer-sheet photos, an offline screen,
 and outside links opened in the phone's browser.

@@ -5,14 +5,15 @@
  * exams and results) inside a native shell, so every feature built for the web
  * works on the phone on day one. The shell adds what a phone needs: a splash
  * screen, the hardware back button, camera access for answer-sheet photos,
- * a clear message when there is no internet, and outside links opened in the
- * phone's browser.
+ * a clear message when there is no internet, outside links opened in the
+ * phone's browser, and no screenshots or screen recording (FLAG_SECURE).
  */
 import { useCallback, useEffect, useRef, useState, type ComponentType, type Ref } from "react";
 import { ActivityIndicator, BackHandler, Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import Constants from "expo-constants";
 import * as SplashScreen from "expo-splash-screen";
+import * as ScreenCapture from "expo-screen-capture";
 import NetInfo from "@react-native-community/netinfo";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { WebView, type WebViewNavigation, type WebViewProps } from "react-native-webview";
@@ -21,9 +22,11 @@ import { WebView, type WebViewNavigation, type WebViewProps } from "react-native
 const AppWebView = WebView as unknown as ComponentType<WebViewProps & { ref?: Ref<WebView> }>;
 
 void SplashScreen.preventAutoHideAsync();
+// investor demo and live classes: no screenshots or screen recording inside the app (Android FLAG_SECURE)
+void ScreenCapture.preventScreenCaptureAsync().catch(() => undefined);
 
 const extra = (Constants.expoConfig?.extra ?? {}) as { siteUrl?: string; startPath?: string };
-const SITE = (extra.siteUrl ?? "https://rakib-azure.vercel.app").replace(/\/$/, "");
+const SITE = (extra.siteUrl ?? "https://app.durshikkhon.com").replace(/\/$/, "");
 const START = `${SITE}${extra.startPath ?? "/me"}`;
 const SITE_HOST = new URL(SITE).host;
 
@@ -37,6 +40,7 @@ function staysInApp(url: string): boolean {
     return (
       host === SITE_HOST ||
       host.endsWith(".supabase.co") ||
+      host.endsWith(".livekit.cloud") ||
       host.endsWith("youtube.com") ||
       host.endsWith("youtube-nocookie.com") ||
       host.endsWith("ytimg.com") ||

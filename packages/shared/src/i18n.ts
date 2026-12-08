@@ -1667,6 +1667,18 @@ const bn = {
   "school.periods.seed.day": "দিবার সাধারণ সময় বসান (দুপুর ১২:১৫ থেকে)",
   "school.periods.shiftNote.morning": "এই সময় শুধু প্রভাতি শিফটের শাখাগুলোর জন্য।",
   "school.periods.shiftNote.day": "এই সময় শুধু দিবা শিফটের শাখাগুলোর জন্য।",
+  "admin.settings.section.access": "কে ঢুকতে পারবে",
+  "admin.settings.key.invite_only": "শুধু আমন্ত্রিত: নতুন কেউ নিজে অ্যাকাউন্ট খুলতে পারবে না (শুধু অ্যাডমিনের বানানো লগইন চলবে)",
+  "login.error.inviteOnly": "এখন শুধু আমন্ত্রিতরা ঢুকতে পারবেন। লগইনের জন্য রূপসী বাংলা টেলিভিশনের সঙ্গে যোগাযোগ করুন।",
+  "admin.students.add.title": "শিক্ষার্থীর লগইন বানান",
+  "admin.students.add.note": "ইনভেস্টর বা অতিথির জন্য: নাম, মোবাইল নম্বর (বা ইমেইল) আর একটা পাসওয়ার্ড দিন। প্রথমবার ঢোকার সময় তিনি শ্রেণি আর ভার্সন বেছে নেবেন। বাদ দিতে চাইলে নিচের তালিকায় তাঁর সুইচ বন্ধ করুন।",
+  "admin.students.add.name": "নাম",
+  "admin.students.add.id": "মোবাইল নম্বর বা ইমেইল",
+  "admin.students.add.password": "পাসওয়ার্ড (৮+ অক্ষর, অক্ষর ও সংখ্যা মিলিয়ে)",
+  "admin.students.add.submit": "লগইন বানান",
+  "admin.students.add.done": "লগইন তৈরি হয়েছে: {id}। এই নম্বর আর পাসওয়ার্ড দিয়ে অ্যাপে বা ওয়েবসাইটে ঢোকা যাবে।",
+  "admin.students.add.error.name": "নাম লিখুন।",
+  "admin.students.add.error.exists": "এই নম্বর বা ইমেইলে আগে থেকেই একটা অ্যাকাউন্ট আছে।",
 } as const;
 
 export type MessageKey = keyof typeof bn;
@@ -3336,6 +3348,18 @@ const en: Record<MessageKey, string> = {
   "school.periods.seed.day": "Put in the usual day periods (from 12:15)",
   "school.periods.shiftNote.morning": "These times are for the morning shift's sections only.",
   "school.periods.shiftNote.day": "These times are for the day shift's sections only.",
+  "admin.settings.section.access": "Who can sign in",
+  "admin.settings.key.invite_only": "Invite only: nobody can open their own account (only logins made by an admin work)",
+  "login.error.inviteOnly": "Only invited people can sign in right now. Contact Ruposhi Bangla Television for a login.",
+  "admin.students.add.title": "Make a student login",
+  "admin.students.add.note": "For an investor or guest: give a name, mobile number (or email) and a password. They pick class and version on the first sign-in. To remove them, switch them off in the list below.",
+  "admin.students.add.name": "Name",
+  "admin.students.add.id": "Mobile number or email",
+  "admin.students.add.password": "Password (8+ characters, letters and numbers)",
+  "admin.students.add.submit": "Make login",
+  "admin.students.add.done": "Login made: {id}. It works in the app and on the website with this password.",
+  "admin.students.add.error.name": "Enter a name.",
+  "admin.students.add.error.exists": "There is already an account with this number or email.",
 };
 
 export const messages: Record<Locale, Record<MessageKey, string>> = { bn, en };
