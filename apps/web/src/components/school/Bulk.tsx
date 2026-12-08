@@ -5,19 +5,25 @@ import { useRouter } from "next/navigation";
 import { Trash2, X } from "lucide-react";
 import { toBanglaDigits, type MessageKey } from "@rupshi/shared";
 import { useT } from "@/lib/i18n-client";
-import { bulkAct, clearRoutineWeek, type BulkAction, type BulkKind } from "@/lib/school/bulk-actions";
+import { bulkAct, clearRoutineWeek, type BulkAction, type BulkKind, type BulkResult } from "@/lib/school/bulk-actions";
 import { Button } from "@/components/ui";
 
-interface Ctx { kind: BulkKind; all: string[]; picked: Set<string>; toggle: (id: string) => void; setAll: (on: boolean) => void; clear: () => void }
+type Act = (action: BulkAction, ids: string[]) => Promise<BulkResult>;
+interface Ctx { kind: string; act: Act; all: string[]; picked: Set<string>; toggle: (id: string) => void; setAll: (on: boolean) => void; clear: () => void }
 const BulkCtx = createContext<Ctx | null>(null);
 const box = "h-5 w-5 shrink-0 cursor-pointer rounded border-neutral-400 accent-primary-600";
 
-/** Wraps a list whose lines can be ticked; `ids` are all the lines on the page. */
+/** Wraps a school list whose lines can be ticked; `ids` are all the lines on the page. */
 export function BulkProvider({ kind, ids, children }: { kind: BulkKind; ids: string[]; children: ReactNode }) {
+  return <BulkRoot kind={kind} ids={ids} act={(a, list) => bulkAct(kind, a, list)}>{children}</BulkRoot>;
+}
+
+/** Any tickable list: `act` runs the chosen action on the ticked ids (used by the school portal and the RBC admin). */
+export function BulkRoot({ kind, ids, act, children }: { kind: string; ids: string[]; act: Act; children: ReactNode }) {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const toggle = (id: string) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   return (
-    <BulkCtx.Provider value={{ kind, all: ids, picked, toggle, setAll: (on) => setPicked(on ? new Set(ids) : new Set()), clear: () => setPicked(new Set()) }}>
+    <BulkCtx.Provider value={{ kind, act, all: ids, picked, toggle, setAll: (on) => setPicked(on ? new Set(ids) : new Set()), clear: () => setPicked(new Set()) }}>
       {children}
     </BulkCtx.Provider>
   );
@@ -29,8 +35,10 @@ export function BulkCheck({ id, label }: { id: string; label?: string }) {
   return <input type="checkbox" className={box} checked={c.picked.has(id)} onChange={() => c.toggle(id)} aria-label={label ?? t("school.bulk.pick")} />;
 }
 
-/** "Select all" tick plus, once something is ticked, the action bar. */
-export function BulkBar({ actions = ["delete"] }: { actions?: BulkAction[] }) {
+/** "Select all" tick plus, once something is ticked, the action bar. Labels and the delete warning can be changed per list. */
+export function BulkBar({ actions = ["delete"], onLabel = "school.account.on", offLabel = "school.account.off", warn }: {
+  actions?: BulkAction[]; onLabel?: MessageKey; offLabel?: MessageKey; warn?: MessageKey;
+}) {
   const c = useContext(BulkCtx)!;
   const { t, locale } = useT();
   const num = (n: number) => (locale === "bn" ? toBanglaDigits(n) : String(n));
@@ -43,7 +51,7 @@ export function BulkBar({ actions = ["delete"] }: { actions?: BulkAction[] }) {
   const allOn = n > 0 && n === c.all.length;
   const run = (a: BulkAction) => start(async () => {
     setErr(null); setMsg(null);
-    const r = await bulkAct(c.kind, a, [...c.picked]);
+    const r = await c.act(a, [...c.picked]);
     setSure(false);
     if (!r.ok) return setErr(r.error);
     setMsg(t(r.failed ? "school.bulk.doneSome" : "school.bulk.done", { n: num(r.done), failed: num(r.failed) }));
@@ -51,7 +59,7 @@ export function BulkBar({ actions = ["delete"] }: { actions?: BulkAction[] }) {
   });
   if (c.all.length === 0) return null;
   return (
-    <div className="sticky top-2 z-20 space-y-2">
+    <div className="z-10 space-y-2 md:sticky md:top-20">
       <div className={`flex flex-wrap items-center gap-2 rounded-[12px] border px-3 py-2 ${n ? "border-primary-300 bg-primary-50 shadow-sm" : "border-neutral-200 bg-white"}`}>
         <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm font-semibold text-neutral-800">
           <input type="checkbox" className={box} checked={allOn} onChange={(e) => c.setAll(e.target.checked)} />
@@ -59,8 +67,8 @@ export function BulkBar({ actions = ["delete"] }: { actions?: BulkAction[] }) {
         </label>
         {n > 0 && (
           <span className="ml-auto flex flex-wrap items-center gap-2">
-            {actions.includes("off") && <Button type="button" variant="secondary" disabled={pending} onClick={() => run("off")}>{t("school.account.off")}</Button>}
-            {actions.includes("on") && <Button type="button" variant="secondary" disabled={pending} onClick={() => run("on")}>{t("school.account.on")}</Button>}
+            {actions.includes("off") && <Button type="button" variant="secondary" disabled={pending} onClick={() => run("off")}>{t(offLabel)}</Button>}
+            {actions.includes("on") && <Button type="button" variant="secondary" disabled={pending} onClick={() => run("on")}>{t(onLabel)}</Button>}
             {actions.includes("delete") && (sure ? (
               <span className="flex items-center gap-2">
                 <Button type="button" variant="danger" disabled={pending} onClick={() => run("delete")}>
@@ -74,7 +82,7 @@ export function BulkBar({ actions = ["delete"] }: { actions?: BulkAction[] }) {
           </span>
         )}
       </div>
-      {sure && c.kind === "teachers" && <p className="text-xs text-accent-700">{t("school.bulk.teacherWarn")}</p>}
+      {sure && (warn ?? (c.kind === "teachers" ? "school.bulk.teacherWarn" : null)) && <p className="text-xs text-accent-700">{t((warn ?? "school.bulk.teacherWarn") as MessageKey)}</p>}
       {err && <p role="alert" className="text-sm text-accent-700">{t(err)}</p>}
       {msg && <p role="status" className="text-sm text-primary-800">{msg}</p>}
     </div>

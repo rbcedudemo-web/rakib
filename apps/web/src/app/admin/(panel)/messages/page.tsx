@@ -2,6 +2,7 @@ import { formatBdPhone, toBanglaDigits } from "@rupshi/shared";
 import { getT } from "@/lib/i18n-server";
 import { createClient } from "@/lib/supabase/server";
 import { Badge, Card } from "@/components/ui";
+import { AdminBulk, BulkBar, BulkCheck } from "@/components/admin/AdminBulk";
 import { ReadToggle } from "./ReadToggle";
 
 export const metadata = { title: "Messages" };
@@ -29,12 +30,16 @@ export default async function AdminMessagesPage() {
       ) : rows.length === 0 ? (
         <Card className="text-neutral-600">{t("admin.messages.empty")}</Card>
       ) : (
-        <ul className="space-y-3">
+        <AdminBulk kind="messages" ids={rows.map((m) => m.id)}>
+        <BulkBar actions={["on", "off", "delete"]} onLabel="admin.bulk.markRead" offLabel="admin.bulk.markUnread" />
+        <ul className="mt-3 space-y-3">
           {rows.map((m) => (
             <li key={m.id}>
               <Card className={m.is_read ? "space-y-2 bg-neutral-50" : "space-y-2 border-primary-100"}>
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="min-w-0">
+                  <div className="flex min-w-0 gap-3">
+                    <span className="pt-0.5"><BulkCheck id={m.id} label={m.name} /></span>
+                    <div className="min-w-0">
                     <p className="font-semibold text-neutral-900">
                       {m.name} {!m.is_read && <Badge tone="green">{t("admin.messages.new")}</Badge>}{" "}
                       {m.student_code && <Badge tone="gray">{m.student_code}</Badge>}
@@ -43,6 +48,7 @@ export default async function AdminMessagesPage() {
                       {m.phone && <a href={`tel:+${m.phone.replace(/\D/g, "")}`} className="text-primary-700 hover:underline">{phone(m.phone)}</a>}
                       {m.phone && " · "}{when.format(new Date(m.created_at))}
                     </p>
+                    </div>
                   </div>
                   <ReadToggle id={m.id} read={m.is_read} />
                 </div>
@@ -51,6 +57,7 @@ export default async function AdminMessagesPage() {
             </li>
           ))}
         </ul>
+        </AdminBulk>
       )}
     </main>
   );

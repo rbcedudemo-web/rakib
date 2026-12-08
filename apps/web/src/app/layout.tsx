@@ -8,6 +8,7 @@ import { translate } from "@rupshi/shared";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { LocaleProvider } from "@/lib/i18n-client";
+import { SiteChromeProvider } from "@/lib/site-chrome";
 import { getLocale } from "@/lib/i18n-server";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createClient, getSession } from "@/lib/supabase/server";
@@ -63,9 +64,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang={locale}>
       <body className="flex min-h-screen flex-col font-sans">
         <LocaleProvider locale={locale}>
-          <Header user={user} notices={notices} />
-          <div className="flex-1">{children}</div>
-          <Footer />
+          <SiteChromeProvider user={user} notices={notices}>
+            {/* portal pages (admin, school, teacher) hide this header and footer and use their own top bar */}
+            <Header user={user} notices={notices} />
+            <div className="flex-1">{children}</div>
+            <Footer />
+          </SiteChromeProvider>
         </LocaleProvider>
       </body>
     </html>

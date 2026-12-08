@@ -6,6 +6,7 @@ import { scoreText } from "@/lib/exam";
 import type { LessonResultRow, OverviewRow } from "@/lib/marking/types";
 import { cn } from "@/lib/cn";
 import { Badge, Card } from "@/components/ui";
+import { AdminBulk, BulkBar, BulkCheck } from "@/components/admin/AdminBulk";
 import { DownloadButtons } from "./StudentReport";
 
 const th = "px-4 py-3 font-semibold";
@@ -17,7 +18,8 @@ function percentTone(p: number | null) {
 }
 
 /** Staff: one row per lesson with exams. basePath links each lesson to its student list. */
-export async function ResultsOverview({ basePath, reviewPath }: { basePath: string; reviewPath: string }) {
+/** With `bulk` (RBC admin) the lessons can be ticked and their results deleted. */
+export async function ResultsOverview({ basePath, reviewPath, bulk }: { basePath: string; reviewPath: string; bulk?: boolean }) {
   const { t, locale } = await getT();
   const num = (n: number | string) => (locale === "bn" ? toBanglaDigits(n) : String(n));
   const supabase = await createClient();
@@ -34,10 +36,12 @@ export async function ResultsOverview({ basePath, reviewPath }: { basePath: stri
       {rows.length === 0 ? (
         <Card className="text-neutral-600">{t("results.empty")}</Card>
       ) : (
+        <Ticks on={bulk} kind="results" ids={rows.map((r) => r.lesson_id)} warn="admin.bulk.resultsWarn">
         <div className="overflow-x-auto rounded-card border border-neutral-200 bg-white">
           <table className="w-full min-w-[640px] text-left text-sm">
             <thead className="bg-neutral-50 text-neutral-600">
               <tr>
+                {bulk && <th className="w-10 px-3 py-3"><span className="sr-only">{t("school.bulk.pick")}</span></th>}
                 <th className={th}>{t("report.col.lesson")}</th>
                 <th className={th}>{t("report.col.students")}</th>
                 <th className={th}>{t("report.col.attempts")}</th>
@@ -49,6 +53,7 @@ export async function ResultsOverview({ basePath, reviewPath }: { basePath: stri
             <tbody className="divide-y divide-neutral-100">
               {rows.map((r) => (
                 <tr key={r.lesson_id}>
+                  {bulk && <td className="px-3 py-3"><BulkCheck id={r.lesson_id} label={r.lesson_title} /></td>}
                   <td className={td}>
                     <div className="text-xs font-semibold text-primary-700">
                       {t("class.label")} {num(r.class_id)} · {t(`version.${r.version}` as MessageKey)} · {locale === "bn" ? r.subject_bn : r.subject_en}
@@ -71,13 +76,14 @@ export async function ResultsOverview({ basePath, reviewPath }: { basePath: stri
             </tbody>
           </table>
         </div>
+        </Ticks>
       )}
     </div>
   );
 }
 
 /** Staff: every student of one lesson, best first. */
-export async function LessonResults({ lessonId, backPath }: { lessonId: string; backPath: string }) {
+export async function LessonResults({ lessonId, backPath, bulk }: { lessonId: string; backPath: string; bulk?: boolean }) {
   const { t, locale } = await getT();
   const num = (n: number | string) => (locale === "bn" ? toBanglaDigits(n) : String(n));
   const date = new Intl.DateTimeFormat(locale === "bn" ? "bn-BD" : "en-GB", { day: "numeric", month: "short", timeZone: "Asia/Dhaka" });
@@ -101,10 +107,12 @@ export async function LessonResults({ lessonId, backPath }: { lessonId: string; 
       {rows.length === 0 ? (
         <Card className="text-neutral-600">{t("results.empty")}</Card>
       ) : (
+        <Ticks on={bulk} kind="results_student" scope={lessonId} ids={rows.map((r) => r.student_id)} warn="admin.bulk.resultsWarn">
         <div className="overflow-x-auto rounded-card border border-neutral-200 bg-white">
           <table className="w-full min-w-[600px] text-left text-sm">
             <thead className="bg-neutral-50 text-neutral-600">
               <tr>
+                {bulk && <th className="w-10 px-3 py-3"><span className="sr-only">{t("school.bulk.pick")}</span></th>}
                 <th className={th}>{t("report.col.student")}</th>
                 <th className={th}>{t("report.col.best")}</th>
                 <th className={th}>{t("report.col.attempts")}</th>
@@ -115,6 +123,7 @@ export async function LessonResults({ lessonId, backPath }: { lessonId: string; 
             <tbody className="divide-y divide-neutral-100">
               {rows.map((r) => (
                 <tr key={r.student_id}>
+                  {bulk && <td className="px-3 py-3"><BulkCheck id={r.student_id} label={r.student_name ?? undefined} /></td>}
                   <td className={td}>
                     <div className="font-semibold text-neutral-900">{r.student_name ?? "—"}</div>
                     {r.student_code && <div className="text-xs text-neutral-500">{r.student_code}</div>}
@@ -137,7 +146,16 @@ export async function LessonResults({ lessonId, backPath }: { lessonId: string; 
             </tbody>
           </table>
         </div>
+        </Ticks>
       )}
     </div>
   );
+}
+
+/** Tick boxes and the delete bar, only where `on` (the RBC admin); otherwise just the list. */
+function Ticks({ on, kind, ids, scope, warn, children }: {
+  on?: boolean; kind: "results" | "results_student"; ids: string[]; scope?: string; warn: MessageKey; children: React.ReactNode;
+}) {
+  if (!on) return <>{children}</>;
+  return <AdminBulk kind={kind} ids={ids} scope={scope}><div className="space-y-3"><BulkBar warn={warn} />{children}</div></AdminBulk>;
 }
